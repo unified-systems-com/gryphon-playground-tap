@@ -23,7 +23,7 @@ depends_on = [
 # tap/tests/test_boot_records.py guard fails closed on digest drift or a manifest<->files
 # mismatch. gryphon ships no `default` record: a bare pointer fails closed naming these
 # (req-boot-bootstrap-default-record-2).
-requires_tap = ">=0.4.9"  # spine copies (typed batch_id removed, spine version 2) and dimension-based natural keys: the oracles in expected/ and grid_fixtures 0004 need core v0.4.9 (raised from 0.4.1 on 2026-11-24)
+requires_tap = ">=0.6.0"  # the 0.6.0 reset (COMPAT_FLOOR): the corpus documents state spine 2 / batch 2, the floor core reads, and grid_fixtures resets to tap_grid 0001_baseline (raised from 0.4.9 on 2026-11-28)
 
 # Dimension nodes for the keys the corpus stamps that no other plugin declares (zone).
 # Dimensions are declared, never minted (aws-build Q48a); tap.playground is grid_fixtures'.
