@@ -40,9 +40,9 @@ jobs:
     # Pinned by commit SHA, not by a name: `@main` lets whoever moves tap's default branch
     # decide which validation logic runs here, so a green run would not attest to the logic
     # this repo reviewed (tap#376's done-test; validate_plugin --repo enforces it). This SHA
-    # is tap v0.4.9 (86f9d918), the release the oracles and requires_tap target; from this pin
+    # is tap v0.6.0 (9006ac12), the compatibility floor requires_tap targets; at this pin
     # plugin-ci also runs `makemigrations --check` over the plugin's app labels.
-    uses: unified-systems-com/tap/.github/workflows/plugin-ci.yml@86f9d918ad5ac2cce52225d3c5a4dd0596aab68e
+    uses: unified-systems-com/tap/.github/workflows/plugin-ci.yml@9006ac12107c406fbf12a650dd4e8eb6492e86c9
     with:
       plugin_slug: gryphon_playground
       # Pinned deliberately. `main` means "whatever core is today", which turns an

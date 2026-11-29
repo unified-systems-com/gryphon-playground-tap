@@ -23,7 +23,7 @@ depends_on = [
 # tap/tests/test_boot_records.py guard fails closed on digest drift or a manifest<->files
 # mismatch. gryphon ships no `default` record: a bare pointer fails closed naming these
 # (req-boot-bootstrap-default-record-2).
-requires_tap = ">=0.4.9"  # spine copies (typed batch_id removed, spine version 2) and dimension-based natural keys: the oracles in expected/ and grid_fixtures 0004 need core v0.4.9 (raised from 0.4.1 on 2026-11-24)
+requires_tap = ">=0.6.0"  # the 0.6.0 reset (COMPAT_FLOOR): the corpus documents state spine 2 / batch 2, the floor core reads, and grid_fixtures resets to tap_grid 0001_baseline (raised from 0.4.9 on 2026-11-28)
 
 # Dimension nodes for the keys the corpus stamps that no other plugin declares (zone).
 # Dimensions are declared, never minted (aws-build Q48a); tap.playground is grid_fixtures'.
@@ -33,14 +33,14 @@ dimension = "grift/dimension.grift.json"
 [[boot.records]]
 name = "ci"
 description = "RESERVED NAME (req-boot-bootstrap-ci-record): the stack this plugin's own tests run in — depends_on closure + self, offline, credential-free. The consumer flips self to editable."
-sha256 = "99da919e48ee70619ea2830514620d962f3b28a1d9548bbf317bdacb43a51eae"
+sha256 = "87201d003acd0f98e399189e8d0034c5790e297ffb6f0be82285eb3ba3ce4f0a"
 
 [[boot.records]]
 name = "playground"
 description = "Muck around: grid_fixtures vocab + Gridkin corpus, no workers, empty grid."
-sha256 = "b86080274df62c2fdb31e9d3f0fce1d146b100ab16b03526d485a12ef0583758"
+sha256 = "b4a382abdf302cb7ef48e9585127a3e71f60282887d94534e637947f300e456a"
 
 [[boot.records]]
 name = "soak"
 description = "Fuzz-campaign flavor: same install as playground; reserved for the differential-fuzz soak (driven by scripts/gryphon-fuzz-campaign today)."
-sha256 = "297fe8160610b9cd12de9f95f3198b79b59ed8d412071b866bbda0c149566a3d"
+sha256 = "1c1ce26ab32099eb50460fd764f457a4362b7024de4950a8d631a46e63f990ef"
