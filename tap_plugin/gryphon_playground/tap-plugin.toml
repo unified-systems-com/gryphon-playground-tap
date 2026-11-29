@@ -1,5 +1,5 @@
 manifest_version = "0"
-plugin_version = "0.6.7" # x-release-please-version
+plugin_version = "0.7.0" # x-release-please-version
 slug = "gryphon_playground"
 name = "Gryphon Playground"
 description = "The Gridkin scenario corpus + harness for testing the Gryphon query language, built on the grid_fixtures node vocabulary."
@@ -33,14 +33,14 @@ dimension = "grift/dimension.grift.json"
 [[boot.records]]
 name = "ci"
 description = "RESERVED NAME (req-boot-bootstrap-ci-record): the stack this plugin's own tests run in — depends_on closure + self, offline, credential-free. The consumer flips self to editable."
-sha256 = "87201d003acd0f98e399189e8d0034c5790e297ffb6f0be82285eb3ba3ce4f0a"
+sha256 = "dcaa551e786ba9b86101f544668a8ad9d5d4afc2402dd3a9ef1a5b64d6833dce"
 
 [[boot.records]]
 name = "playground"
 description = "Muck around: grid_fixtures vocab + Gridkin corpus, no workers, empty grid."
-sha256 = "b4a382abdf302cb7ef48e9585127a3e71f60282887d94534e637947f300e456a"
+sha256 = "f420a520920b723a7f7df7f8cb1549134dfcf50c7fd368a422c2d9f17ecc6b0d"
 
 [[boot.records]]
 name = "soak"
 description = "Fuzz-campaign flavor: same install as playground; reserved for the differential-fuzz soak (driven by scripts/gryphon-fuzz-campaign today)."
-sha256 = "1c1ce26ab32099eb50460fd764f457a4362b7024de4950a8d631a46e63f990ef"
+sha256 = "4a0b1a6a1a8f55cf6a4d9e76771527c3d961628aa1531a012a8ec2633ef75bd8"

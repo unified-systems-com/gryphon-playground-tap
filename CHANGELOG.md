@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.7.0](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.6.7...v0.7.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* needs TAP >= 0.6.0.
+
+### Features
+
+* restamp the corpus at the TAP 0.6.0 record floors and raise requires_tap ([1f2a325](https://github.com/unified-systems-com/gryphon-playground-tap/commit/1f2a325af35feb759f297dd777f06177a8389750))
+
+
+### Bug Fixes
+
+* **boot:** pin grid_fixtures v0.4.0 (the 0.6.0 reset) in all three records ([b78996a](https://github.com/unified-systems-com/gryphon-playground-tap/commit/b78996a5f2b2ca63ad40dde62d5b05220c94f215))
+
 ## [0.6.7](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.6.6...v0.6.7) (2026-11-25)
 
 
