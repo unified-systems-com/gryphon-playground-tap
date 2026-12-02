@@ -61,6 +61,44 @@ class TestNormalizeSql:
     def test_empty_input_is_empty(self):
         assert normalize_sql("   \n  \n") == ""
 
+    def test_django_61_quoted_aliases_match_the_bare_form(self):
+        # Django 6.1 quotes generated aliases; 6.0 does not. One snapshot holds for both.
+        quoted = 'INNER JOIN "tap_entity" "T3" ON ("tap_edge"."from_entity_id" = "T3"."id")'
+        bare = 'INNER JOIN "tap_entity" T3 ON ("tap_edge"."from_entity_id" = T3."id")'
+        assert normalize_sql(quoted) == normalize_sql(bare) == bare
+
+    def test_subquery_alias_prefixes_are_unquoted_too(self):
+        # bump_prefix moves nested queries to U, V, ... then AA, AB, ...
+        sql = 'SELECT "U0"."id", "AB12"."id" FROM "a" "U0" INNER JOIN "b" "AB12" ON (1=1)'
+        assert normalize_sql(sql) == 'SELECT U0."id", AB12."id" FROM "a" U0 INNER JOIN "b" AB12 ON (1=1)'
+
+    def test_a_real_identifier_shaped_like_an_alias_keeps_its_quotes(self):
+        # Only alias positions are unquoted: a table "T3" after FROM/JOIN and a column x."AB12" stay quoted.
+        assert normalize_sql('SELECT * FROM "T3"') == 'SELECT * FROM "T3"'
+        assert normalize_sql('SELECT "x"."AB12" FROM "x"') == 'SELECT "x"."AB12" FROM "x"'
+        assert normalize_sql('SELECT "T3"."AB12" FROM "t" "T3"') == 'SELECT T3."AB12" FROM "t" T3'
+
+    def test_only_an_alias_the_statement_declares_is_unquoted(self):
+        # A real table "T3" used as a qualifier is not declared as an alias, so it keeps its quotes.
+        assert normalize_sql('SELECT "T3"."id" FROM "T3"') == 'SELECT "T3"."id" FROM "T3"'
+        # Adjacent quoted names outside FROM/JOIN (a column alias) are not a declaration.
+        assert normalize_sql('SELECT "name" "T3" FROM "t"') == 'SELECT "name" "T3" FROM "t"'
+        # A quoted column alias spelled like the table alias is not touched; only the FROM/JOIN declaration is.
+        assert normalize_sql('SELECT "name" "T3" FROM "t" "T3"') == 'SELECT "name" "T3" FROM "t" T3'
+        # A declaration in one statement does not unquote the name in another.
+        two = '-- statement 1\nSELECT "T3"."id" FROM "t" "T3"\n-- statement 2\nSELECT "T3"."id" FROM "T3"'
+        assert normalize_sql(two) == '-- statement 1\nSELECT T3."id" FROM "t" T3\n-- statement 2\nSELECT "T3"."id" FROM "T3"'
+
+    def test_table_and_column_names_keep_their_quotes(self):
+        sql = (
+            'SELECT "T3"."name" AS "_g_col_0" FROM "grid_fixtures__node" '
+            'INNER JOIN "tap_entity" "T3" ON (1=1) WHERE "tap_entity"."deleted_at" IS NULL'
+        )
+        assert normalize_sql(sql) == (
+            'SELECT T3."name" AS "_g_col_0" FROM "grid_fixtures__node" '
+            'INNER JOIN "tap_entity" T3 ON (1=1) WHERE "tap_entity"."deleted_at" IS NULL'
+        )
+
 
 class TestSchemaValidation:
     def test_accepts_a_minimal_valid_file(self, tmp_path):

@@ -46,15 +46,47 @@ if TYPE_CHECKING:
     from tap_plugin.gryphon_playground.gridkin.loader import Scenario
 
 
-def normalize_sql(text: str) -> str:
-    """Whitespace-normalize SQL for comparison: collapse runs, trim, drop blanks.
+# Django's generated table aliases: `T<n>` for the outer query, then the next letters
+# (`U<n>`, `V<n>`, … `AA<n>`) for each nested subquery (`Query.bump_prefix`). Django 6.1
+# began quoting them (`"T3"`); 6.0 and earlier emit them bare (`T3`). Which spelling the
+# compiler uses is a Django formatting choice, not part of the query plan under test.
+#
+# Only a name the SAME statement declares as a table alias is unquoted. Django declares an
+# alias by placing it right after the table in a FROM or JOIN (`JOIN "tap_entity" "T3"`), so
+# that is the declaration this reads; then it unquotes that name at the declaration and where
+# it qualifies a column (`"T3"."id"`). A real table or column of the same shape (`FROM "T3"`,
+# `x."AB12"`, a column alias) is never declared that way and keeps its quotes.
+_ALIAS_SHAPE = r"[A-Z]{1,2}[0-9]+"
+_DJANGO_ALIAS_DECLARATION = re.compile(rf'\b(?:FROM|JOIN) "[^"]+" "({_ALIAS_SHAPE})"')
+_STATEMENT_LABEL = re.compile(r"^-- statement ", re.MULTILINE)
 
-    Trivial formatting differences do not churn snapshots; everything else —
-    table/column names, JOIN structure, predicates, params, stage labels — is
-    compared exactly.
+
+def _unquote_declared_aliases(statement: str) -> str:
+    """Unquote the aliases `statement` declares, at their declaration and as qualifiers."""
+    for alias in sorted(set(_DJANGO_ALIAS_DECLARATION.findall(statement))):
+        quoted = re.escape(f'"{alias}"')
+        # The declaration itself: only right after `FROM|JOIN "<table>" `, never any `"x" "T3"` pair.
+        statement = re.sub(rf'(\b(?:FROM|JOIN) "[^"]+" ){quoted}(?=[ \n)]|$)', rf"\g<1>{alias}", statement)
+        statement = re.sub(rf'(?<![.\w"]){quoted}(?=\.)', alias, statement)  # qualifier
+    return statement
+
+
+def normalize_sql(text: str) -> str:
+    """Normalize SQL for comparison: collapse whitespace runs, trim, drop blanks, and
+    unquote Django's generated table aliases.
+
+    Trivial formatting differences do not churn snapshots, and the same snapshot holds
+    under a Django that quotes its aliases (6.1+) and one that does not. Everything
+    else — table/column names, JOIN structure, predicates, params, stage labels — is
+    compared exactly. Only the generated alias form (one or two capitals, then digits)
+    is unquoted, and only where its own statement declares it as a table alias (see
+    `_DJANGO_ALIAS_DECLARATION`).
     """
     lines = (" ".join(line.split()) for line in text.splitlines())
-    return "\n".join(line for line in lines if line)
+    joined = "\n".join(line for line in lines if line)
+    starts = [m.start() for m in _STATEMENT_LABEL.finditer(joined)]
+    bounds = [0, *[st for st in starts if st > 0], len(joined)]
+    return "".join(_unquote_declared_aliases(joined[a:b]) for a, b in zip(bounds, bounds[1:]))
 
 
 # A labelless ``MATCH (n)`` compiles to ``entity_type IN (<every registered node
