@@ -51,12 +51,23 @@ if TYPE_CHECKING:
 # began quoting them (`"T3"`); 6.0 and earlier emit them bare (`T3`). Which spelling the
 # compiler uses is a Django formatting choice, not part of the query plan under test.
 #
-# Matched only where Django puts an alias, so a real identifier of the same shape keeps its
-# quotes: declared right after a quoted table (`"tap_entity" "T3"`), or used as a column
-# qualifier (`"T3"."id"`) where it is not itself a column (not preceded by `.`). A table
-# named `"T3"` after FROM/JOIN, or a column `x."AB12"`, is left quoted and compared exactly.
-_DJANGO_ALIAS_DECLARED = re.compile(r'(?<=" )"([A-Z]{1,2}[0-9]+)"')
-_DJANGO_ALIAS_QUALIFIER = re.compile(r'(?<![.\w"])"([A-Z]{1,2}[0-9]+)"(?=\.)')
+# Only a name the SAME statement declares as a table alias is unquoted. Django declares an
+# alias by placing it right after the table in a FROM or JOIN (`JOIN "tap_entity" "T3"`), so
+# that is the declaration this reads; then it unquotes that name at the declaration and where
+# it qualifies a column (`"T3"."id"`). A real table or column of the same shape (`FROM "T3"`,
+# `x."AB12"`, a column alias) is never declared that way and keeps its quotes.
+_ALIAS_SHAPE = r"[A-Z]{1,2}[0-9]+"
+_DJANGO_ALIAS_DECLARATION = re.compile(rf'\b(?:FROM|JOIN) "[^"]+" "({_ALIAS_SHAPE})"')
+_STATEMENT_LABEL = re.compile(r"^-- statement ", re.MULTILINE)
+
+
+def _unquote_declared_aliases(statement: str) -> str:
+    """Unquote the aliases `statement` declares, at their declaration and as qualifiers."""
+    for alias in sorted(set(_DJANGO_ALIAS_DECLARATION.findall(statement))):
+        quoted = re.escape(f'"{alias}"')
+        statement = re.sub(rf'(?<=" ){quoted}(?=[ \n)]|$)', alias, statement)  # declaration
+        statement = re.sub(rf'(?<![.\w"]){quoted}(?=\.)', alias, statement)  # qualifier
+    return statement
 
 
 def normalize_sql(text: str) -> str:
@@ -67,11 +78,14 @@ def normalize_sql(text: str) -> str:
     under a Django that quotes its aliases (6.1+) and one that does not. Everything
     else — table/column names, JOIN structure, predicates, params, stage labels — is
     compared exactly. Only the generated alias form (one or two capitals, then digits)
-    is unquoted, and only in an alias position (see `_DJANGO_ALIAS_DECLARED`).
+    is unquoted, and only where its own statement declares it as a table alias (see
+    `_DJANGO_ALIAS_DECLARATION`).
     """
     lines = (" ".join(line.split()) for line in text.splitlines())
     joined = "\n".join(line for line in lines if line)
-    return _DJANGO_ALIAS_QUALIFIER.sub(r"\1", _DJANGO_ALIAS_DECLARED.sub(r"\1", joined))
+    starts = [m.start() for m in _STATEMENT_LABEL.finditer(joined)]
+    bounds = [0, *[st for st in starts if st > 0], len(joined)]
+    return "".join(_unquote_declared_aliases(joined[a:b]) for a, b in zip(bounds, bounds[1:]))
 
 
 # A labelless ``MATCH (n)`` compiles to ``entity_type IN (<every registered node
