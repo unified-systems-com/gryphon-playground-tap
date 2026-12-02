@@ -50,7 +50,13 @@ if TYPE_CHECKING:
 # (`U<n>`, `V<n>`, … `AA<n>`) for each nested subquery (`Query.bump_prefix`). Django 6.1
 # began quoting them (`"T3"`); 6.0 and earlier emit them bare (`T3`). Which spelling the
 # compiler uses is a Django formatting choice, not part of the query plan under test.
-_DJANGO_QUOTED_ALIAS = re.compile(r'"([A-Z]{1,2}[0-9]+)"')
+#
+# Matched only where Django puts an alias, so a real identifier of the same shape keeps its
+# quotes: declared right after a quoted table (`"tap_entity" "T3"`), or used as a column
+# qualifier (`"T3"."id"`) where it is not itself a column (not preceded by `.`). A table
+# named `"T3"` after FROM/JOIN, or a column `x."AB12"`, is left quoted and compared exactly.
+_DJANGO_ALIAS_DECLARED = re.compile(r'(?<=" )"([A-Z]{1,2}[0-9]+)"')
+_DJANGO_ALIAS_QUALIFIER = re.compile(r'(?<![.\w"])"([A-Z]{1,2}[0-9]+)"(?=\.)')
 
 
 def normalize_sql(text: str) -> str:
@@ -61,10 +67,11 @@ def normalize_sql(text: str) -> str:
     under a Django that quotes its aliases (6.1+) and one that does not. Everything
     else — table/column names, JOIN structure, predicates, params, stage labels — is
     compared exactly. Only the generated alias form (one or two capitals, then digits)
-    is unquoted; a quoted table or column name never takes that form.
+    is unquoted, and only in an alias position (see `_DJANGO_ALIAS_DECLARED`).
     """
     lines = (" ".join(line.split()) for line in text.splitlines())
-    return _DJANGO_QUOTED_ALIAS.sub(r"\1", "\n".join(line for line in lines if line))
+    joined = "\n".join(line for line in lines if line)
+    return _DJANGO_ALIAS_QUALIFIER.sub(r"\1", _DJANGO_ALIAS_DECLARED.sub(r"\1", joined))
 
 
 # A labelless ``MATCH (n)`` compiles to ``entity_type IN (<every registered node

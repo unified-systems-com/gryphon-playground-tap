@@ -71,6 +71,12 @@ class TestNormalizeSql:
         # bump_prefix moves nested queries to U, V, ... then AA, AB, ...
         assert normalize_sql('SELECT "U0"."id", "AB12"."id"') == "SELECT U0.\"id\", AB12.\"id\""
 
+    def test_a_real_identifier_shaped_like_an_alias_keeps_its_quotes(self):
+        # Only alias positions are unquoted: a table "T3" after FROM/JOIN and a column x."AB12" stay quoted.
+        assert normalize_sql('SELECT * FROM "T3"') == 'SELECT * FROM "T3"'
+        assert normalize_sql('SELECT "x"."AB12" FROM "x"') == 'SELECT "x"."AB12" FROM "x"'
+        assert normalize_sql('SELECT "T3"."AB12" FROM "t" "T3"') == 'SELECT T3."AB12" FROM "t" T3'
+
     def test_table_and_column_names_keep_their_quotes(self):
         sql = 'SELECT "T3"."name" AS "_g_col_0" FROM "grid_fixtures__node" WHERE "tap_entity"."deleted_at" IS NULL'
         assert normalize_sql(sql) == 'SELECT T3."name" AS "_g_col_0" FROM "grid_fixtures__node" WHERE "tap_entity"."deleted_at" IS NULL'
