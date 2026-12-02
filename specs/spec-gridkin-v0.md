@@ -352,6 +352,13 @@ trivial formatting changes don't churn snapshots. Everything else — table name
 column names, JOIN structure, WHERE clauses, inlined values, the stage labels, and
 the block count and order — is asserted byte-exact after normalization.
 
+Normalization also unquotes Django's generated table aliases (`T<n>`, and `U<n>`,
+`V<n>` … `AA<n>` for nested subqueries). Django 6.1 began quoting them (`"T3"`), where
+6.0 and earlier emit them bare (`T3`). The spelling is Django's formatting choice, not
+the query plan, so one committed snapshot must hold under both, the same way it holds
+across whitespace. Only that generated form (one or two capitals, then digits) is
+unquoted: every table and column name keeps its quotes and is compared exactly.
+
 Two elements are collapsed to sentinels, mirroring the envelope's declared
 member projection. Both are facts owned by something other than the query plan
 under test, and both are asserted where they belong instead.
@@ -397,6 +404,7 @@ returns, so a behavioral regression in the bare scan is still caught.
 | req-gridkin-explain-snapshot-4 | Multi-Statement Capture | Implemented | The `.sql.txt` side file holds one labelled block per `SELECT` the executor executes, in execution order; queries that run multiple statements capture all of them. | |
 | req-gridkin-explain-snapshot-5 | Registry Enumeration Redacted | Implemented | The labelless bare-type-scan's `entity_type IN (…)` enumeration of all registered node types is redacted to a `<entity-type-registry>` sentinel on both comparison sides and on regeneration, so the oracle is stable across node-type registry growth; the residual filter and the response envelope still assert behavior exactly. | Surgical: only the bare-type-scan emits `IN` on `entity_type` |
 | req-gridkin-explain-snapshot-6 | Entity Column Enumeration Collapsed | Implemented | The full `tap_entity` concrete-column run in a SELECT list is collapsed to an `<entity-spine-columns>` sentinel on both comparison sides and on regeneration. The run is derived from `Entity._meta.concrete_fields`, never pinned, so adding a column to `Entity` leaves every committed snapshot green; a narrowed spine select does not collapse and still reds. | Owned by `tap`, asserted by `test_core_serialization_contract.py` (unified-systems-com/tap#490) |
+| req-gridkin-explain-snapshot-7 | Django Alias Quoting Canonicalized | Implemented | Before comparing, the runner unquotes Django's generated table aliases (one or two capitals, then digits) on both sides, so one committed snapshot holds under a Django that quotes them (6.1+) and one that does not. Table and column names keep their quotes and are compared exactly. | Added when Django 6.1 quoted aliases (unified-systems-com/tap#1467) |
 
 ### Requirement Traceability
 ----

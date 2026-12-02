@@ -61,6 +61,20 @@ class TestNormalizeSql:
     def test_empty_input_is_empty(self):
         assert normalize_sql("   \n  \n") == ""
 
+    def test_django_61_quoted_aliases_match_the_bare_form(self):
+        # Django 6.1 quotes generated aliases; 6.0 does not. One snapshot holds for both.
+        quoted = 'INNER JOIN "tap_entity" "T3" ON ("tap_edge"."from_entity_id" = "T3"."id")'
+        bare = 'INNER JOIN "tap_entity" T3 ON ("tap_edge"."from_entity_id" = T3."id")'
+        assert normalize_sql(quoted) == normalize_sql(bare) == bare
+
+    def test_subquery_alias_prefixes_are_unquoted_too(self):
+        # bump_prefix moves nested queries to U, V, ... then AA, AB, ...
+        assert normalize_sql('SELECT "U0"."id", "AB12"."id"') == "SELECT U0.\"id\", AB12.\"id\""
+
+    def test_table_and_column_names_keep_their_quotes(self):
+        sql = 'SELECT "T3"."name" AS "_g_col_0" FROM "grid_fixtures__node" WHERE "tap_entity"."deleted_at" IS NULL'
+        assert normalize_sql(sql) == 'SELECT T3."name" AS "_g_col_0" FROM "grid_fixtures__node" WHERE "tap_entity"."deleted_at" IS NULL'
+
 
 class TestSchemaValidation:
     def test_accepts_a_minimal_valid_file(self, tmp_path):
