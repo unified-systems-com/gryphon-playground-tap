@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.1](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.7.0...v0.7.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **ci:** pin plugin-ci to tap main 4c715006, which pulls the db image ([54ae5b5](https://github.com/unified-systems-com/gryphon-playground-tap/commit/54ae5b55ab2d8ec7547d98c49c1291efcbf322fa))
+* **gridkin:** the SQL comparison unquotes Django's generated table aliases ([3897b50](https://github.com/unified-systems-com/gryphon-playground-tap/commit/3897b50b06ccee54d96793458fc8369863fee736))
+* **gridkin:** the SQL comparison unquotes Django's generated table aliases ([384f8b3](https://github.com/unified-systems-com/gryphon-playground-tap/commit/384f8b3c51b75043ddddf9558bc9691913b644f2))
+* **gridkin:** unquote an alias declaration only after FROM/JOIN "&lt;table&gt;" ([0359d95](https://github.com/unified-systems-com/gryphon-playground-tap/commit/0359d9596864f1ac41e7d4087e687ae890c0be5e))
+* **gridkin:** unquote Django aliases only in alias positions ([067cf71](https://github.com/unified-systems-com/gryphon-playground-tap/commit/067cf71103c1b771b23e19eba11ef80bbad910db))
+* **gridkin:** unquote only the aliases a statement declares ([8e05f99](https://github.com/unified-systems-com/gryphon-playground-tap/commit/8e05f99fcb32bc1386c0a96a1a11ae65dce979bc))
+
 ## [0.7.0](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.6.7...v0.7.0) (2026-11-29)
 
 

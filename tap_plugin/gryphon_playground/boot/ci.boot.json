@@ -19,7 +19,7 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/gryphon-playground-tap",
-          "rev": "v0.7.0"
+          "rev": "v0.7.1"
         }
       }
     ]
