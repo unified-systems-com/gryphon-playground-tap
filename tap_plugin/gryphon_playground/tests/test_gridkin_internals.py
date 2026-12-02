@@ -83,6 +83,8 @@ class TestNormalizeSql:
         assert normalize_sql('SELECT "T3"."id" FROM "T3"') == 'SELECT "T3"."id" FROM "T3"'
         # Adjacent quoted names outside FROM/JOIN (a column alias) are not a declaration.
         assert normalize_sql('SELECT "name" "T3" FROM "t"') == 'SELECT "name" "T3" FROM "t"'
+        # A quoted column alias spelled like the table alias is not touched; only the FROM/JOIN declaration is.
+        assert normalize_sql('SELECT "name" "T3" FROM "t" "T3"') == 'SELECT "name" "T3" FROM "t" T3'
         # A declaration in one statement does not unquote the name in another.
         two = '-- statement 1\nSELECT "T3"."id" FROM "t" "T3"\n-- statement 2\nSELECT "T3"."id" FROM "T3"'
         assert normalize_sql(two) == '-- statement 1\nSELECT T3."id" FROM "t" T3\n-- statement 2\nSELECT "T3"."id" FROM "T3"'

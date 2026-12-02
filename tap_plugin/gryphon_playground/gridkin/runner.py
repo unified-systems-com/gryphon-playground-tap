@@ -65,7 +65,8 @@ def _unquote_declared_aliases(statement: str) -> str:
     """Unquote the aliases `statement` declares, at their declaration and as qualifiers."""
     for alias in sorted(set(_DJANGO_ALIAS_DECLARATION.findall(statement))):
         quoted = re.escape(f'"{alias}"')
-        statement = re.sub(rf'(?<=" ){quoted}(?=[ \n)]|$)', alias, statement)  # declaration
+        # The declaration itself: only right after `FROM|JOIN "<table>" `, never any `"x" "T3"` pair.
+        statement = re.sub(rf'(\b(?:FROM|JOIN) "[^"]+" ){quoted}(?=[ \n)]|$)', rf"\g<1>{alias}", statement)
         statement = re.sub(rf'(?<![.\w"]){quoted}(?=\.)', alias, statement)  # qualifier
     return statement
 
