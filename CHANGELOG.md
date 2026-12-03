@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.2](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.7.1...v0.7.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **gridkin:** track Gryphon's always-present rows and duplicate-key refusal ([542f0a0](https://github.com/unified-systems-com/gryphon-playground-tap/commit/542f0a0d46750df55982a8a325a87eed1d4e1a9e))
+* **gridkin:** track Gryphon's always-present rows and duplicate-key refusal ([ebef570](https://github.com/unified-systems-com/gryphon-playground-tap/commit/ebef570b23b2fa79369d3c3a0e309eba590ae5b6))
+
 ## [0.7.1](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.7.0...v0.7.1) (2026-12-02)
 
 
