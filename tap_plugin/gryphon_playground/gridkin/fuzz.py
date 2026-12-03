@@ -383,7 +383,7 @@ def _gen_predicate(rng: random.Random, var: str, vals: _Values, depth: int = 0, 
 # (field-path suffix, alias stem) — the alias is qualified with the variable so a
 # multi-variable RETURN never emits two columns under the same alias (a duplicate
 # output alias is a malformed query the two engines resolve differently: the
-# oracle last-wins, the executor returns nothing).
+# oracle last-wins, the executor refuses it at parse).
 _PROJECTABLE = (
     ("data.kind", "kind"),
     ("data.severity_score", "sev"),
