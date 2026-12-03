@@ -1,5 +1,5 @@
 {
-  "feature": "Repeated constraints are rejected before reduction; deliberate alias reduction is pinned",
+  "feature": "Repeated constraints and duplicate output keys are rejected before reduction",
   "background": {
     "grift_fixture": "fixtures/sparse_dense.grift.json"
   },
@@ -91,19 +91,22 @@
       }
     },
     {
-      "name": "duplicate output alias keeps the specified last value",
+      "name": "duplicate output alias is refused at parse",
       "tags": [
         "duplicate-alias",
+        "rejection",
         "clean-neighbor"
       ],
       "covers": [
         "req-grid-traversal-exec-row-materialization-15"
       ],
-      "inspired_by": "opencypher TCK \u2014 clauses/return-orderby (projection aliases; TAP preserves deliberate last-wins on duplicate aliases)",
+      "inspired_by": "opencypher TCK \u2014 clauses/return-orderby (projection aliases; two RETURN items sharing an output key are refused rather than collapsed last-wins, owner ruling Q8a 2026-12-03)",
       "layer": "full",
       "query": "MATCH (n:grid_fixtures__node) RETURN n.name AS value, n.data.kind AS value",
-      "expected_envelope": "expected/constraint_reduction__alias_last.expected.json",
-      "expected_sql_snapshot": "expected/constraint_reduction__alias_last.sql.txt"
+      "expected_error": {
+        "type": "SearchExecutionError",
+        "message_contains": "names the output column 'value' more than once"
+      }
     }
   ]
 }
