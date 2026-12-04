@@ -23,6 +23,9 @@ Load-bearing discipline (do not violate):
   format, or version numbers; the committed envelope snapshot already pins those.
 - **No silent caps.** A query shape the oracle does not yet model raises
   `OracleUnmodeled`; the runner records the skip loudly rather than fake-greening.
+- **A refusal is an answer.** A query the spec says the engine must refuse raises
+  `OracleRefusal`, carrying the stable phrase of the refusal: the engine agrees
+  by refusing with it, and diverges by answering. It is never a skip.
 
 NULL semantics (the subtle, load-bearing part — spec regex/type-strictness §§):
 the executor lowers predicates to Django `Q` → **SQL three-valued logic** for a
@@ -76,6 +79,22 @@ class OracleUnmodeled(Exception):
     asserts on what it models and names what it does not, never fake-greening an
     unmodeled path (`req-gridkin`-style no-silent-caps discipline).
     """
+
+
+class OracleRefusal(Exception):
+    """Raised when the spec says the engine must REFUSE the query: the oracle's answer is "no answer".
+
+    A refusal is a modeled outcome, not a skip. `OracleUnmodeled` says "I cannot judge this"; this
+    says "the correct result is a refusal", so an executor that answers instead is a divergence, and
+    an executor that refuses agrees. `phrase` is the stable fragment of the refusal the spec names
+    (matched case-insensitively against the executor's message), so a refusal for a different
+    reason is told apart from the one the spec requires.
+    """
+
+    def __init__(self, reason: str, phrase: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.phrase = phrase
 
 
 # ---------------------------------------------------------------------------
@@ -906,6 +925,105 @@ def _refuse_unbound_return(ast: GryphonAST) -> None:
             raise OracleUnmodeled(f"RETURN names variable {it.path.variable!r}, which no MATCH clause binds (the engine refuses it)")
 
 
+def _is_row_projection(items: tuple[Any, ...] | None) -> bool:
+    """A RETURN naming any field path or aggregate (req-grid-traversal-lang-returns-2)."""
+    return items is not None and not _is_bare_variable_return(items)
+
+
+def _refuse_mixed_return(ast: GryphonAST) -> None:
+    """A RETURN mixing bare variables with field paths or aggregates is refused (returns-7).
+
+    A result is either a graph (bare variables only) or rows (field paths and aggregates); a
+    whole variable has no place in a row and cannot be a group key. `COUNT(a)` is an aggregate,
+    not a bare item. The spec puts this refusal at parse, on every shape, so the parser normally
+    refuses before an AST exists; the oracle still judges an AST that reaches it, so a parser
+    that stopped refusing would surface here as a divergence rather than a skip. A path
+    variable carries its own remedy in the message, so its phrase differs.
+    """
+    items = ast.return_clause.items or ()
+    bare = [it.path.variable for it in items if isinstance(it, ReturnItem) and not it.path.steps]
+    if not bare or len(bare) == len(items):
+        return
+    path_vars = {mc.path_var for mc in ast.match_clauses if mc.path_var}
+    what = "path variable" if bare[0] in path_vars else "whole variable"
+    phrase = "is a path variable" if bare[0] in path_vars else "RETURN mixes the whole variable"
+    raise OracleRefusal(f"RETURN mixes the {what} {bare[0]!r} with field paths or aggregates", phrase)
+
+
+def _rebound_across_clauses(ast: GryphonAST) -> bool:
+    """True if a named variable is bound by more than one mandatory MATCH clause (shape-8)."""
+    seen: set[str] = set()
+    for mc in ast.match_clauses:
+        names: set[str] = set()
+        for pattern in mc.patterns:
+            names |= {n.variable for n in pattern.nodes if n.variable}
+            names |= {e.variable for e in pattern.edges if e.variable}
+        if names & seen:
+            return True
+        seen |= names
+    return False
+
+
+def _refuse_non_projectable_return_path(field_path: FieldPath) -> None:
+    """The v1 RETURN-projection boundary (req-grid-traversal-exec-row-materialization-16).
+
+    Narrower than WHERE on purpose, and the same on every row shape: the path starts with a
+    dot-step; the `display` lane is refused (the extended layer computes display values); the
+    `data` lane takes at least one further step, dot-steps only; a spine field is a single step
+    and is never walked into (`dimensions["k"]`, `dimensions.k`). Aggregate arguments are not
+    projections and are not gated.
+    """
+    steps = field_path.steps
+    if not steps or not isinstance(steps[0], DotStep):
+        raise OracleRefusal("RETURN path does not start with a dot-step", "must start with a dot-step")
+    head = steps[0].name
+    if head == "display":
+        raise OracleRefusal("RETURN projects the display lane", "Cannot use the `display` lane in RETURN paths")
+    if head == "data":
+        if len(steps) == 1:
+            raise OracleRefusal("RETURN projects the bare data lane", "requires at least one further step")
+        if any(not isinstance(step, DotStep) for step in steps[1:]):
+            raise OracleRefusal("RETURN path walks the data lane with a non-dot step", "only dot-steps are supported")
+        return
+    if len(steps) > 1:
+        raise OracleRefusal(f"RETURN path walks into spine field {head!r}", "cannot be walked into")
+
+
+def _refuse_before_dispatch(ast: GryphonAST) -> None:
+    """The refusals the spec places above every dispatch shape, in the order the spec applies them.
+
+    1. A mixed RETURN (returns-7), at parse.
+    2. ORDER BY / LIMIT over a union, in every RETURN form (shape-12).
+    3. A row projection over a union (shape-12).
+    4. A RETURN path outside the v1 projection boundary, on every row shape
+       (row-materialization-16).
+
+    Between 2 and 3 the engine refuses other shapes first (a path variable, a variable bound in
+    two MATCH clauses, an unbound WHERE or RETURN variable); the oracle does not claim a refusal
+    phrase for those and skips them as unmodeled, so a refusal it does claim is the one the
+    engine must give. An OPTIONAL MATCH query keeps its own unbound-variable handling, after the
+    boundary check.
+    """
+    _refuse_mixed_return(ast)
+    if len(ast.match_clauses) > 1 and (ast.order_by is not None or ast.limit is not None):
+        raise OracleRefusal("ORDER BY / LIMIT over a multi-MATCH union", "Run one query per MATCH clause")
+    items = ast.return_clause.items
+    if items is None or not _is_row_projection(items):
+        return
+    if any(mc.path_var for mc in ast.match_clauses):
+        raise OracleUnmodeled("path variable binding (refused by the engine)")
+    if _rebound_across_clauses(ast):
+        raise OracleUnmodeled("a variable bound in more than one MATCH clause (refused by the engine)")
+    if not ast.optional_match_clauses:
+        _refuse_unbound_where(ast)
+        _refuse_unbound_return(ast)
+    if len(ast.match_clauses) > 1:
+        raise OracleRefusal("row projection over a multi-MATCH union", "exactly one top-level MATCH")
+    for it in items:
+        if isinstance(it, ReturnItem):
+            _refuse_non_projectable_return_path(it.path)
+
+
 def _evaluate(ast: GryphonAST, graph: Graph, inputs: dict[str, Any]) -> OracleResult:
     """The evaluation body (see :func:`evaluate`).
 
@@ -913,6 +1031,8 @@ def _evaluate(ast: GryphonAST, graph: Graph, inputs: dict[str, Any]) -> OracleRe
     display lane, array field paths, aggregates other than COUNT / MIN / MAX, and any
     OPTIONAL MATCH beyond the v0 single-hop scoreboard scope).
     """
+    _refuse_before_dispatch(ast)
+
     if ast.optional_match_clauses:
         return _evaluate_optional_match(ast, graph, inputs)
 
@@ -932,9 +1052,10 @@ def _evaluate(ast: GryphonAST, graph: Graph, inputs: dict[str, Any]) -> OracleRe
     # (req-grid-traversal-lang-shape-5). The one global WHERE is applied to each
     # clause scoped to the variables that clause binds — a leaf naming a variable
     # the clause does not bind is simply not applied (`_passes_where` already does
-    # this per-match). Union is envelope-only in the corpus; a row projection or
-    # ORDER BY / LIMIT over a union has no canonical row order (the executor
-    # rejects it) so the oracle refuses those shapes loudly.
+    # this per-match). A union is graph-only (req-grid-traversal-lang-shape-12): a
+    # row projection over one, and ORDER BY / LIMIT over one in any RETURN form,
+    # are refusals the spec requires, judged above by `_refuse_before_dispatch`.
+    # Only the graph forms reach this branch.
     if len(ast.match_clauses) > 1:
         if ast.not_exists_clauses:
             raise OracleUnmodeled("NOT EXISTS combined with a multi-MATCH union")
@@ -1198,14 +1319,19 @@ def _build_union_envelope(
     required). The node/edge identity sets are unioned across clauses, so a node
     satisfying two clauses appears once.
 
-    Only the RETURN-omitted envelope form is modeled — the shape the corpus (and
-    the executor's multi-clause-union dispatch) exercises. A bare-variable or
-    field RETURN, or ORDER BY / LIMIT, over a union is refused loudly.
+    The graph forms are modeled: RETURN omitted, or a bare-variable RETURN naming
+    exactly the node variables the clauses bind (the same graph, shape-12's
+    remedy). A bare RETURN naming a subset would prune the union to the named
+    variables, a shape not modeled. A row projection or ORDER BY / LIMIT over a
+    union never reaches here: `_refuse_before_dispatch` judges them as the
+    refusals shape-12 requires.
     """
-    if ast.return_clause.items is not None:
-        raise OracleUnmodeled("non-omitted RETURN over a multi-MATCH union")
-    if ast.order_by is not None or ast.limit is not None:
-        raise OracleUnmodeled("ORDER BY / LIMIT over a multi-MATCH union")
+    items = ast.return_clause.items
+    if items is not None:
+        named = {it.path.variable for it in items if isinstance(it, ReturnItem)}
+        bound_nodes = {n.variable for mc in ast.match_clauses for p in mc.patterns for n in p.nodes if n.variable}
+        if not _is_bare_variable_return(items) or named != bound_nodes:
+            raise OracleUnmodeled("bare-variable RETURN over a union naming a subset of bound variables")
 
     node_ids: set[str] = set()
     edge_ids: set[str] = set()
@@ -1305,7 +1431,10 @@ def _project_field(item: ReturnItem, match: PatternMatch) -> Any:
     if record is None:
         raise OracleUnmodeled(f"RETURN references unbound/edge variable {var!r}")
     if not steps:
-        raise OracleUnmodeled("bare-variable RETURN projection")
+        # A whole variable is never a row column (returns-7); `_refuse_mixed_return` judges
+        # this before dispatch, and this is its backstop on the row path.
+        reason = f"RETURN mixes the whole variable {var!r} with field paths"
+        raise OracleRefusal(reason, "RETURN mixes the whole variable")
     return _resolve_field(item.path, record)
 
 

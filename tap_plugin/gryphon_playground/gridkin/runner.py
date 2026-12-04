@@ -24,7 +24,7 @@ import re
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from tap_plugin.gryphon_playground.gridkin.model_oracle import Graph, OracleUnmodeled, evaluate
+from tap_plugin.gryphon_playground.gridkin.model_oracle import Graph, OracleRefusal, OracleUnmodeled, evaluate
 
 from tap_grid.exceptions import SearchExecutionError
 from tap_grid.grift import grift_import
@@ -481,7 +481,7 @@ def run_scenario(scenario: Scenario, *, update_snapshots: bool = False) -> list[
     # hand-authored oracle — there is nothing to regenerate, so update_snapshots
     # is a no-op here.
     if scenario.expected_error is not None:
-        return _check_rejection(scenario)
+        return _check_rejection(scenario, resident)
 
     result = explain_gryphon_raw(  # TAP-AUTHZ-COV: pytest-only gridkin harness, not a production path
         scenario.query, scenario.params, db_alias="default", layer=scenario.layer, **_clock_kwargs(scenario)
@@ -516,7 +516,11 @@ def _check_oracle(scenario: Scenario, actual: dict[str, Any], resident: dict[str
     translation — the surface this whole discipline targets), surfaced
     mechanically and independent of which query shape an author happened to pick.
 
-    - Rejection scenarios have no result to model — skipped.
+    - Rejection scenarios have no result to model — skipped here; a refusal the
+      oracle models is judged on the rejection path (`_check_oracle_refusal`).
+    - The oracle judging the query a REFUSAL the spec requires (`OracleRefusal`)
+      while the executor answered is a disagreement: the engine accepted a query
+      it must refuse.
     - A shape the oracle does not yet model raises `OracleUnmodeled` — skipped
       per-scenario (corpus-level coverage is tracked by the standalone
       validator); an unmodeled shape is never a fake green, it is simply not
@@ -534,6 +538,11 @@ def _check_oracle(scenario: Scenario, actual: dict[str, Any], resident: dict[str
         oracle = evaluate(parsed, graph, scenario.params, clock=scenario_instant(scenario))
     except OracleUnmodeled:
         return []
+    except OracleRefusal as refusal:
+        return [
+            "ORACLE EXPECTS A REFUSAL — the spec refuses this query "
+            f"({refusal.reason}; a message containing {refusal.phrase!r}), but the executor answered it."
+        ]
 
     agrees, detail = _oracle_agrees(oracle, parsed, actual)
     if scenario.oracle_divergence is not None:
@@ -620,12 +629,14 @@ def _oracle_agrees(oracle: Any, parsed: Any, actual: dict[str, Any]) -> tuple[bo
     return False, f"  oracle rows={oracle_rows}\n  executor rows={actual_rows}"
 
 
-def _check_rejection(scenario: Scenario) -> list[str]:
+def _check_rejection(scenario: Scenario, resident: dict[str, Any] | None = None) -> list[str]:
     """Assert the query is refused with the expected error type and message.
 
     The traversal contract includes which queries are *rejected*, not only which
     return rows. `expected_error.type` names the refusal class and the optional
-    `message_contains` pins the diagnostic (case-insensitive substring).
+    `message_contains` pins the diagnostic (case-insensitive substring). When the
+    oracle models the refusal too, its phrase must be in the message
+    (`_check_oracle_refusal`), so the two judges cannot drift apart.
     """
     spec = scenario.expected_error
     assert spec is not None  # caller guards this
@@ -636,12 +647,41 @@ def _check_rejection(scenario: Scenario) -> list[str]:
             scenario.query, scenario.params, db_alias="default", layer=scenario.layer, **_clock_kwargs(scenario)
         )
     except want as exc:
+        failures: list[str] = []
         if needle and needle.lower() not in str(exc).lower():
-            return [f"REJECTION MESSAGE MISMATCH — expected {spec['type']} containing " f"{needle!r}, got: {exc}"]
-        return []
+            failures.append(f"REJECTION MESSAGE MISMATCH — expected {spec['type']} containing {needle!r}, got: {exc}")
+        failures.extend(_check_oracle_refusal(scenario, str(exc), resident))
+        return failures
     except Exception as exc:  # noqa: BLE001 — any other type is a contract failure
         return [f"WRONG REJECTION TYPE — expected {spec['type']}, got " f"{type(exc).__name__}: {exc}"]
     return [f"EXPECTED REJECTION — query should have raised {spec['type']} but it succeeded."]
+
+
+def _check_oracle_refusal(scenario: Scenario, message: str, resident: dict[str, Any] | None = None) -> list[str]:
+    """Where the oracle models a rejection scenario's refusal, the executor's message must carry its phrase.
+
+    Only a refusal the oracle claims (`OracleRefusal`) is judged. A query the shared parser
+    refuses has no AST to judge; an unmodeled shape is skipped; and an oracle ANSWER is not a
+    failure here, because the engine refuses on rules the oracle does not model (type
+    strictness, the field allowlist), which the scenario's own `message_contains` pins.
+    """
+    try:
+        parsed = parse_gryphon(scenario.query)
+    except GryphonParseError:
+        return []
+    try:
+        graph = Graph.from_grift(_oracle_document(scenario, resident), frozenset(scenario.soft_delete))
+        evaluate(parsed, graph, scenario.params, clock=scenario_instant(scenario))
+    except OracleUnmodeled:
+        return []
+    except OracleRefusal as refusal:
+        if refusal.phrase.lower() in message.lower():
+            return []
+        return [
+            f"ORACLE REFUSAL MISMATCH — the spec refuses this query ({refusal.reason}) with a message "
+            f"containing {refusal.phrase!r}, but the executor refused it with: {message}"
+        ]
+    return []
 
 
 def _seed_fixture(scenario: Scenario) -> None:

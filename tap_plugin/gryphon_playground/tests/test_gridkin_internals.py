@@ -652,3 +652,129 @@ class TestMemberProjection:
             "these committed envelopes still carry spine keys this corpus does not assert, "
             f"so a core serialization change would red them: { {k: sorted(v) for k, v in offenders.items()} }"
         )
+
+
+_NODE = "grid_fixtures__node"
+_HUB = "grid_fixtures__hub"
+
+
+class TestOracleJudgesReturnRefusals:
+    """The model oracle answers "refused" for the RETURN shapes the spec refuses (tap#1558/#1562/#1565).
+
+    Before, it raised `OracleUnmodeled` for a union with a RETURN list or ORDER BY / LIMIT, and for
+    a bare variable in a row, so neither the corpus nor the fuzzer could judge them. No database:
+    the oracle runs over an empty in-memory graph, and these are judged before any match.
+    """
+
+    @staticmethod
+    def _judge(ast):
+        from tap_plugin.gryphon_playground.gridkin.model_oracle import Graph, evaluate
+
+        return evaluate(ast, Graph(), {})
+
+    def _refusal(self, ast):
+        from tap_plugin.gryphon_playground.gridkin.model_oracle import OracleRefusal
+
+        with pytest.raises(OracleRefusal) as caught:
+            self._judge(ast)
+        return caught.value
+
+    @staticmethod
+    def _parse(query):
+        from tap_grid.gryphon.parser import parse_gryphon
+
+        return parse_gryphon(query)
+
+    def _with_items(self, query, items):
+        """Parse a valid query, then hand the oracle a RETURN the parser would refuse."""
+        import dataclasses
+
+        from tap_grid.gryphon.ast_nodes import ReturnClause
+
+        return dataclasses.replace(self._parse(query), return_clause=ReturnClause(items=tuple(items)))
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            f"MATCH (a:{_HUB}) MATCH (b:{_NODE}) RETURN a.name AS an, b.name AS bn",
+            f"MATCH (a:{_HUB}) MATCH (b:{_NODE}) RETURN b.name AS bn",
+            f"MATCH (a:{_NODE}) MATCH (b:{_NODE}) RETURN a.name AS an, b.name AS bn",
+            f"MATCH (a:{_HUB}) MATCH (b:{_NODE}) MATCH (c:grid_fixtures__leaf) RETURN a.name AS an, c.name AS cn",
+            f"MATCH (a:{_HUB}) MATCH (b:{_NODE}) WHERE b.data.severity_score > 5 RETURN b.name AS bn",
+            f"MATCH (a:{_HUB}) MATCH (b:{_NODE}) RETURN COUNT(a) AS n",
+        ],
+    )
+    def test_a_union_row_projection_is_refused(self, query):
+        assert self._refusal(self._parse(query)).phrase == "exactly one top-level MATCH"
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            f"MATCH (a:{_HUB}) MATCH (b:{_NODE}) RETURN a.name AS an LIMIT 1",
+            f"MATCH (a:{_HUB}) MATCH (b:{_NODE}) RETURN a.name AS an ORDER BY an",
+            f"MATCH (a:{_HUB}) MATCH (b:{_NODE}) ORDER BY a.data.severity_score LIMIT 2",
+            f"MATCH (a:{_HUB}) MATCH (b:{_NODE}) RETURN a, b LIMIT 1",
+            f"MATCH (a:{_HUB}) MATCH (b:{_NODE}) LIMIT 3",
+        ],
+    )
+    def test_order_by_or_limit_over_a_union_is_refused_in_every_return_form(self, query):
+        assert self._refusal(self._parse(query)).phrase == "Run one query per MATCH clause"
+
+    def test_a_bare_return_of_every_union_variable_is_the_union_graph(self):
+        result = self._judge(self._parse(f"MATCH (a:{_HUB}) MATCH (b:{_NODE}) RETURN a, b"))
+        assert result.kind == "envelope"
+
+    def test_a_bare_return_of_some_union_variables_is_not_modeled(self):
+        from tap_plugin.gryphon_playground.gridkin.model_oracle import OracleUnmodeled
+
+        with pytest.raises(OracleUnmodeled):
+            self._judge(self._parse(f"MATCH (a:{_HUB}) MATCH (b:{_NODE}) RETURN a"))
+
+    def test_a_mixed_return_reaching_the_oracle_is_refused(self):
+        from tap_grid.gryphon.ast_nodes import FieldPath, ReturnItem
+
+        bare = ReturnItem(FieldPath("a"), None)
+        proj = self._parse(f"MATCH (a:{_NODE}) RETURN a.name AS n").return_clause.items[0]
+        for items in ([proj, bare], [bare, proj]):
+            ast = self._with_items(f"MATCH (a:{_NODE}) RETURN a.name AS n", items)
+            assert self._refusal(ast).phrase == "RETURN mixes the whole variable"
+
+    def test_a_mixed_return_beside_an_aggregate_is_refused(self):
+        from tap_grid.gryphon.ast_nodes import FieldPath, ReturnItem
+
+        query = f"MATCH (a:{_NODE}) RETURN COUNT(a) AS n"
+        agg = self._parse(query).return_clause.items[0]
+        ast = self._with_items(query, [ReturnItem(FieldPath("a"), None), agg])
+        assert self._refusal(ast).phrase == "RETURN mixes the whole variable"
+
+    def test_a_mixed_return_naming_a_path_variable_has_its_own_phrase(self):
+        from tap_grid.gryphon.ast_nodes import FieldPath, ReturnItem
+
+        query = f"MATCH p = (a:{_HUB})-[:PG_LINKS__grid_fixtures]->(b:{_NODE}) RETURN a.name AS an"
+        proj = self._parse(query).return_clause.items[0]
+        ast = self._with_items(query, [ReturnItem(FieldPath("p"), None), proj])
+        assert self._refusal(ast).phrase == "is a path variable"
+
+    @pytest.mark.parametrize(
+        ("path", "phrase"),
+        [
+            ('a["name"]', "must start with a dot-step"),
+            ('a.dimensions["tap.playground"]', "cannot be walked into"),
+            ("a.dimensions.zone", "cannot be walked into"),
+            ('a.data.tags["k"]', "only dot-steps are supported"),
+            ("a.display.name", "Cannot use the `display` lane in RETURN paths"),
+            ("a.data", "requires at least one further step"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "pattern",
+        [f"MATCH (a:{_NODE})", f"MATCH (a:{_HUB})-[:PG_LINKS__grid_fixtures]->(b:{_NODE})"],
+    )
+    def test_a_non_projectable_return_path_is_refused_on_every_row_shape(self, pattern, path, phrase):
+        ast = self._parse(f"{pattern} RETURN a.name AS n, {path} AS bad")
+        assert self._refusal(ast).phrase == phrase
+
+    def test_the_projectable_surface_is_still_answered(self):
+        query = f"MATCH (a:{_NODE}) RETURN a.entity_id AS a_id, a.data.kind AS k, a.name AS n"
+        result = self._judge(self._parse(query))
+        assert result.kind == "rows"

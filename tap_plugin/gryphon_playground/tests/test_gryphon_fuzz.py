@@ -24,6 +24,7 @@ replayable from `random.Random(<graph_seed>)` alone.
 from __future__ import annotations
 
 import os
+import re
 
 import pytest
 from tap_plugin.gryphon_playground.gridkin import fuzz
@@ -61,6 +62,16 @@ def test_fuzz_executor_matches_oracle(case: fuzz.Case) -> None:
     failures = [o for o in outcomes if o.status in ("diverge", "rejected", "crashed")]
     assert not failures, "".join(fuzz.render_failure(case, o) for o in failures)
 
+    # The RETURN-refusal lane over the same seeded graph (tap#1558, tap#1565): union row
+    # projections, ORDER BY / LIMIT over a union, non-projectable RETURN paths, and the union
+    # graph that is their remedy. The main generator never emitted these shapes and the oracle
+    # skipped them. Every one is MODELED — a refusal the spec requires, or a graph — so every
+    # one must agree: the executor refusing with the spec's phrase, or answering the same graph.
+    # Its own RNG stream, so `case.queries` (and the campaign's bands) are unchanged.
+    refusals = [fuzz.run_query(case.document, q) for q in fuzz.return_refusal_queries(case.graph_seed, case.nodes)]
+    not_agreed = [o for o in refusals if o.status != "agree"]
+    assert not not_agreed, "".join(fuzz.render_failure(case, o) for o in not_agreed)
+
     asserted = sum(1 for o in outcomes if o.status == "agree")
     floor = max(1, len(case.queries) // 2)
     assert asserted >= floor, (
@@ -91,6 +102,34 @@ def test_generated_duplicate_maps_are_refused(seed: int) -> None:
     for query in queries:
         with pytest.raises(GryphonParseError, match="Duplicate inline property key"):
             parse_gryphon(query)
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_generated_mixed_returns_are_refused(seed: int) -> None:
+    """A RETURN mixing a bare variable with field paths or aggregates is refused at parse (tap#1562).
+
+    Parse-time, so a rejection lane like the duplicate maps rather than a differential: every
+    shape (type scan with LIMIT / ORDER BY / WHERE, labelless scan, one and two hops,
+    aggregates, OPTIONAL MATCH, a union, a path variable) must be refused with its phrase.
+    """
+    from tap_grid.gryphon.parser import GryphonParseError, parse_gryphon
+
+    cases = fuzz.mixed_return_rejection_queries(seed)
+    assert len(cases) == 11
+    for query, phrase in cases:
+        with pytest.raises(GryphonParseError, match=re.escape(phrase)):
+            parse_gryphon(query)
+
+
+def test_return_refusal_lanes_leave_the_case_stream_alone() -> None:
+    """The refusal lanes draw from their own streams: a committed seed still replays the same batch."""
+    before = fuzz.build_cases(_SEED, 2, 5)
+    for case in before:
+        fuzz.return_refusal_queries(case.graph_seed, case.nodes)
+        fuzz.mixed_return_rejection_queries(case.graph_seed)
+    after = fuzz.build_cases(_SEED, 2, 5)
+    assert [c.queries for c in before] == [c.queries for c in after]
+    assert [c.document for c in before] == [c.document for c in after]
 
 
 @pytest.mark.django_db

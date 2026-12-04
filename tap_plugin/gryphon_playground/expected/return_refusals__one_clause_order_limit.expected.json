@@ -1,0 +1,14 @@
+{
+  "nodes": [],
+  "edges": [],
+  "rows": [
+    {
+      "node_name": "Neighbor Three",
+      "sev": 30
+    },
+    {
+      "node_name": "Island Beta",
+      "sev": 25
+    }
+  ]
+}

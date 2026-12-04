@@ -52,14 +52,14 @@ from datetime import UTC, datetime
 from dataclasses import dataclass
 from typing import Any
 
-from tap_plugin.gryphon_playground.gridkin.model_oracle import Graph, OracleUnmodeled, evaluate
+from tap_plugin.gryphon_playground.gridkin.model_oracle import Graph, OracleRefusal, OracleUnmodeled, evaluate
 from tap_plugin.gryphon_playground.gridkin.runner import _oracle_agrees
 
 from tap_grid.exceptions import SearchExecutionError
 from tap_grid.grift import grift_import
 from tap_grid.grift.upgrade import build_header
 from tap_grid.gryphon import explain_gryphon_raw
-from tap_grid.gryphon.parser import parse_gryphon
+from tap_grid.gryphon.parser import GryphonParseError, parse_gryphon
 
 # ---------------------------------------------------------------------------
 # The generator's alphabet — the registered playground surface
@@ -668,6 +668,167 @@ def _gen_query(rng: random.Random, nodes: list[dict[str, Any]]) -> str:
 
 
 # ---------------------------------------------------------------------------
+# RETURN-refusal lanes (tap#1558, tap#1562, tap#1565)
+# ---------------------------------------------------------------------------
+#
+# These shapes live OUTSIDE `_gen_query`, on their own RNG streams, on purpose.
+# Every committed seed replays from `random.Random(graph_seed)` alone
+# (req-gridkin-property-fuzz-1), and the campaign ledger's rows and persisted
+# defects are measured over that one stream (req-gridkin-fuzz-campaign): a new
+# family or a new branch inside `_gen_query` / `_gen_union` would shift every
+# later draw, so an old ledger seed would no longer regenerate the query it
+# recorded and the trend would compare bands drawn from different generators.
+# So the campaign's band stays exactly what it was, and the per-commit gate runs
+# these lanes beside each generated graph instead, seeded from a string derived
+# from the graph seed (still replayable from the seed alone).
+
+
+def _refusal_rng(seed: int, lane: str) -> random.Random:
+    """A lane's own seeded stream: replayable from (lane, seed), disjoint from the case stream."""
+    return random.Random(f"{lane}:{seed}")  # nosec B311 # NOSONAR: seeded, replayable test-data generator, not security
+
+
+def _union_clauses(rng: random.Random, vals: _Values, n: int) -> tuple[str, list[str]]:
+    """`MATCH (v0:L) MATCH (v1:L) ...` — sometimes the same label twice — and the variables."""
+    names = ["a", "b", "c"][:n]
+    labels = [rng.choice(_LABELS) for _ in names]
+    if rng.random() < 0.3:
+        labels[1] = labels[0]  # the same type in two clauses (tap#1565)
+    clauses = " ".join(f"MATCH ({v}:{lab}{_gen_inline_map(rng, vals)})" for v, lab in zip(names, labels))
+    return clauses, names
+
+
+def _gen_union_row_projection(rng: random.Random, vals: _Values) -> str:
+    """A row projection over two or three MATCH clauses: refused before dispatch (shape-12).
+
+    Ragged rows (each clause projecting its own columns), one clause projected and the
+    others not (the `{}` rows), an aggregate, with or without a WHERE.
+    """
+    query, names = _union_clauses(rng, vals, rng.choice((2, 2, 3)))
+    if rng.random() < 0.5:
+        query += f" WHERE {_gen_predicate(rng, rng.choice(names), vals)}"
+    if rng.random() < 0.25:
+        return query + f" RETURN COUNT({rng.choice(names)}) AS n"
+    projected = rng.sample(names, rng.randint(1, len(names)))
+    return query + " RETURN " + ", ".join(_projection(rng, v) for v in projected)
+
+
+def _gen_union_order_limit(rng: random.Random, vals: _Values) -> str:
+    """ORDER BY and/or LIMIT over a union, in every RETURN form: refused (shape-12)."""
+    query, names = _union_clauses(rng, vals, rng.choice((2, 3)))
+    form = rng.choice(("omitted", "bare", "proj"))
+    var = rng.choice(names)
+    if form == "proj":
+        query += f" RETURN {var}.data.severity_score AS sev"
+        order = "sev"
+    else:
+        if form == "bare":
+            query += " RETURN " + ", ".join(names)
+        order = f"{var}.data.severity_score"
+    tail = rng.choice(("order", "limit", "both"))
+    if tail in ("order", "both"):
+        query += f" ORDER BY {order}{rng.choice(('', ' DESC'))}"
+    if tail in ("limit", "both"):
+        query += f" LIMIT {rng.randint(0, 3)}"
+    return query
+
+
+def _gen_union_graph(rng: random.Random, vals: _Values) -> str:
+    """The remedy shape-12 names: a bare RETURN of every clause variable is the union as a graph."""
+    query, names = _union_clauses(rng, vals, rng.choice((2, 3)))
+    if rng.random() < 0.5:
+        query += f" WHERE {_gen_predicate(rng, rng.choice(names), vals)}"
+    return query + " RETURN " + ", ".join(names)
+
+
+# RETURN paths outside the v1 projection boundary (row-materialization-16), each refused on every
+# row shape before any SQL. `{v}` is the variable.
+_NON_PROJECTABLE = (
+    '{v}["name"]',
+    '{v}.dimensions["tap.playground"]',
+    "{v}.dimensions.zone",
+    '{v}.data.tags["k"]',
+    "{v}.display.name",
+    "{v}.data",
+)
+
+
+def _gen_non_projectable_return(rng: random.Random, vals: _Values) -> str:
+    """A row projection naming a non-projectable path, on a type scan or a single hop (tap#1558)."""
+    if rng.random() < 0.5:
+        query = f"MATCH (a:{rng.choice(_LABELS)})"
+        names = ["a"]
+    else:
+        query = f"MATCH (a:{rng.choice(_LABELS)}){_edge_step(rng)}(b:{rng.choice(_LABELS)})"
+        names = ["a", "b"]
+    var = rng.choice(names)
+    bad = rng.choice(_NON_PROJECTABLE).format(v=var) + " AS bad"
+    items = [bad]
+    if rng.random() < 0.5:
+        items.insert(rng.randint(0, 1), _projection(rng, rng.choice(names)))
+    return query + " RETURN " + ", ".join(items)
+
+
+def return_refusal_queries(seed: int, nodes: list[dict[str, Any]]) -> list[str]:
+    """The union and projection-boundary refusals, plus the union graph control, for one graph.
+
+    Every query is one the oracle MODELS: three spec refusals (`OracleRefusal`) and one
+    graph envelope. So each must come back `agree` from `run_query` — the executor refusing
+    with the spec's phrase, or answering the same graph — and anything else is a finding.
+    Literals bind to the graph's own values, as in the main generator.
+    """
+    rng = _refusal_rng(seed, "return-refusals")
+    vals = _sample_values(nodes)
+    return [
+        _gen_union_row_projection(rng, vals),
+        _gen_union_row_projection(rng, vals),
+        _gen_union_order_limit(rng, vals),
+        _gen_union_graph(rng, vals),
+        _gen_non_projectable_return(rng, vals),
+    ]
+
+
+def mixed_return_rejection_queries(seed: int) -> list[tuple[str, str]]:
+    """RETURNs mixing a bare variable with field paths or aggregates, on every shape (returns-7).
+
+    Refused at parse, so there is no AST for the oracle and no differential: like
+    `duplicate_inline_rejection_queries`, this lane asserts the refusal and its phrase. Each
+    entry is `(query, phrase)`; a path variable carries its own remedy, so its own phrase.
+    The bare item lands first or last, one or two of them.
+    """
+    rng = _refusal_rng(seed, "mixed-return")
+    lab = [rng.choice(_LABELS) for _ in range(3)]
+    edge = rng.choice(_EDGE_TYPES)
+
+    def mix(bare: list[str], other: list[str]) -> str:
+        items = [*other, *bare] if rng.random() < 0.5 else [*bare, *other]
+        return ", ".join(items)
+
+    proj = "a.data.kind AS kind"
+    mixed = "RETURN mixes the whole variable"
+    return [
+        (f"MATCH (a:{lab[0]}) RETURN {mix(['a'], [proj])}", mixed),
+        (f"MATCH (a:{lab[0]}) RETURN {mix(['a'], [proj])} ORDER BY kind LIMIT 2", mixed),
+        (f"MATCH (a:{lab[0]}) WHERE a.data.is_open = true RETURN {mix(['a'], ['a.entity_id AS a_id'])}", mixed),
+        (f"MATCH (a) RETURN {mix(['a'], [proj])}", mixed),
+        (f"MATCH (a:{lab[0]})-[:{edge}]->(b:{lab[1]}) RETURN {mix(['b'], [proj])}", mixed),
+        (
+            f"MATCH (a:{lab[0]})-[:{edge}]->(b:{lab[1]})-[:{edge}]->(c:{lab[2]}) "
+            f"RETURN {mix(['a', 'c'], ['b.name AS bn'])}",
+            mixed,
+        ),
+        (f"MATCH (a:{lab[0]})-[:{edge}]->(b:{lab[1]}) RETURN {mix(['a'], ['COUNT(b) AS n'])}", mixed),
+        (f"MATCH (a:{lab[0]}) RETURN {mix(['a'], ['COUNT(a) AS n'])}", mixed),
+        (
+            f"MATCH (a:{lab[0]}) OPTIONAL MATCH (a)-[:{edge}]->(b:{lab[1]}) RETURN {mix(['a'], ['COUNT(b) AS n'])}",
+            mixed,
+        ),
+        (f"MATCH (a:{lab[0]}) MATCH (b:{lab[1]}) RETURN {mix(['a'], ['b.name AS bn'])}", mixed),
+        (f"MATCH p = (a:{lab[0]})-[:{edge}]->(b:{lab[1]}) RETURN {mix(['p'], ['a.name AS an'])}", "is a path variable"),
+    ]
+
+
+# ---------------------------------------------------------------------------
 # Case assembly (seedable, replayable)
 # ---------------------------------------------------------------------------
 
@@ -744,8 +905,12 @@ class QueryOutcome:
 def run_query(document: dict[str, Any], query: str) -> QueryOutcome:
     """Run one generated query through the executor and the oracle; diff them.
 
-    - `agree`     — executor and oracle computed the same identity/row set.
-    - `diverge`   — they disagree: a translation-fidelity bug in one engine.
+    - `agree`     — executor and oracle computed the same identity/row set, or
+      both refused: the oracle raised `OracleRefusal` (the spec requires a
+      refusal) and the executor refused with the phrase that refusal names.
+    - `diverge`   — they disagree: a translation-fidelity bug in one engine. That
+      includes the executor ANSWERING a query the spec refuses (an
+      under-rejection), and refusing it for a different reason than the spec's.
     - `unmodeled` — the oracle does not model the shape (honest skip, not a green).
     - `rejected`  — the executor refused a query the oracle *does* model: an
       over-rejection bug (a well-typed generator should never trip this; if it
@@ -754,6 +919,10 @@ def run_query(document: dict[str, Any], query: str) -> QueryOutcome:
       `SearchExecutionError` (e.g. it emitted invalid SQL and Postgres raised).
       Emitting broken SQL is always a defect: a query is either answered or
       cleanly rejected, never crashed. Reported as a failure, never swallowed.
+
+    A query the shared parser refuses has no AST for the oracle to judge: it is
+    `unmodeled` here, and parse-time refusals are asserted by their own rejection
+    lanes (`duplicate_inline_rejection_queries`, `mixed_return_rejection_queries`).
     """
     try:
         result = explain_gryphon_raw(  # TAP-AUTHZ-COV: pytest-only fuzz harness, not a production path
@@ -764,8 +933,19 @@ def run_query(document: dict[str, Any], query: str) -> QueryOutcome:
         # asking whether the oracle even models the query.
         try:
             evaluate(parse_gryphon(query), Graph.from_grift(document), {}, clock=FUZZ_NOW)
+        except GryphonParseError:
+            return QueryOutcome(query, "unmodeled", f"refused at parse (no AST for the oracle): {exc}")
         except OracleUnmodeled:
             return QueryOutcome(query, "unmodeled", f"executor-rejected + oracle-unmodeled: {exc}")
+        except OracleRefusal as refusal:
+            if refusal.phrase.lower() in str(exc).lower():
+                return QueryOutcome(query, "agree")
+            return QueryOutcome(
+                query,
+                "diverge",
+                f"  the spec refuses this query ({refusal.reason}) with a message containing "
+                f"{refusal.phrase!r}, but the executor refused it with:\n  {exc}",
+            )
         return QueryOutcome(query, "rejected", f"executor rejected a query the oracle models: {exc}")
     except Exception as exc:  # noqa: BLE001 — a non-clean executor failure is a finding, not a harness crash
         return QueryOutcome(query, "crashed", f"{type(exc).__name__}: {exc}")
@@ -776,6 +956,13 @@ def run_query(document: dict[str, Any], query: str) -> QueryOutcome:
         oracle = evaluate(parsed, Graph.from_grift(document), {}, clock=FUZZ_NOW)
     except OracleUnmodeled as exc:
         return QueryOutcome(query, "unmodeled", str(exc))
+    except OracleRefusal as refusal:
+        return QueryOutcome(
+            query,
+            "diverge",
+            f"  the spec refuses this query ({refusal.reason}), but the executor answered it:\n"
+            f"  rows={actual.get('rows')}\n  nodes={len(actual.get('nodes', []))} edges={len(actual.get('edges', []))}",
+        )
 
     agrees, detail = _oracle_agrees(oracle, parsed, actual)
     return QueryOutcome(query, "agree" if agrees else "diverge", "" if agrees else detail)
