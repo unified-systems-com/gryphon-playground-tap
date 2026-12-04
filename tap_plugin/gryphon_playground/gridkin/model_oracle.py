@@ -1008,9 +1008,8 @@ def _refuse_before_dispatch(ast: GryphonAST) -> None:
     if len(ast.match_clauses) > 1 and (ast.order_by is not None or ast.limit is not None):
         raise OracleRefusal("ORDER BY / LIMIT over a multi-MATCH union", "Run one query per MATCH clause")
     items = ast.return_clause.items
-    if not _is_row_projection(items):
+    if items is None or not _is_row_projection(items):
         return
-    assert items is not None  # a row projection names items
     if any(mc.path_var for mc in ast.match_clauses):
         raise OracleUnmodeled("path variable binding (refused by the engine)")
     if _rebound_across_clauses(ast):

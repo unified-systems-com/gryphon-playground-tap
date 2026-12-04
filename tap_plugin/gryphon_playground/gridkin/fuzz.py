@@ -685,7 +685,7 @@ def _gen_query(rng: random.Random, nodes: list[dict[str, Any]]) -> str:
 
 def _refusal_rng(seed: int, lane: str) -> random.Random:
     """A lane's own seeded stream: replayable from (lane, seed), disjoint from the case stream."""
-    return random.Random(f"{lane}:{seed}")  # NOSONAR: seeded, replayable test-data generator, not a security use
+    return random.Random(f"{lane}:{seed}")  # nosec B311 # NOSONAR: seeded, replayable test-data generator, not security
 
 
 def _union_clauses(rng: random.Random, vals: _Values, n: int) -> tuple[str, list[str]]:
