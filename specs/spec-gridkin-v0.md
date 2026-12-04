@@ -811,6 +811,24 @@ surface mechanically.
   vacuous-coverage tripwire (sibling of the metamorphic eligibility floor). A
   non-clean executor failure (invalid SQL) is classified `crashed` and reported,
   never swallowed.
+- **A refusal is an answer, not a skip.** A query the language spec says the engine
+  must refuse raises `OracleRefusal` in the oracle, carrying the refusal's stable
+  phrase: the executor agrees by refusing with that phrase, and diverges by
+  answering (an under-rejection) or by refusing for another reason. Modeled today:
+  a mixed RETURN (`req-grid-traversal-lang-returns-7`), ORDER BY / LIMIT over a
+  union in any RETURN form and a row projection over a union
+  (`req-grid-traversal-lang-shape-12`), and a RETURN path outside the v1
+  projection boundary (`req-grid-traversal-exec-row-materialization-16`). The
+  corpus runner judges the same way: a scenario the executor answers but the
+  oracle refuses fails, and a rejection scenario whose refusal the oracle models
+  must carry its phrase.
+- **Refusal lanes on their own streams.** The shapes above are generated OUTSIDE
+  `build_cases`, on RNG streams seeded from a lane name and the graph seed, so
+  every committed seed and every campaign band still replays the exact batch it
+  recorded. `return_refusal_queries` runs beside each committed graph and must
+  agree on every query; `mixed_return_rejection_queries` is a parse-time
+  rejection lane, like the duplicate inline maps, because a refused parse leaves
+  no AST for the oracle.
 - **Zero shared lowering, still.** The generator and oracle are authored from the
   language spec / grammar; neither imports a line of `executor.py` lowering — the
   entire source of the differential guarantee.
@@ -870,7 +888,7 @@ never papered over.
 | ACID | Title | Status | Description | Notes |
 | --- | --- | :---: | --- | --- |
 | req-gridkin-property-fuzz-1 | Seedable & Replayable | Implemented | Every case (graph + query batch) is generated from `random.Random(graph_seed)` and replays from the seed alone; a divergence report prints the seed, the emitted GRIFT, the query, and both results. | UUIDs from the seeded RNG, not `uuid4()`. |
-| req-gridkin-property-fuzz-2 | Well-Typed, Binding, Null-Probing | Implemented | Generated queries are well-typed (never tripping type-strictness), sample literals from the seeded graph so filters bind, and deliberately produce both 2VL null-literal and 3VL null-field predicates. | The null boundary is where risk concentrates. Valid dimension equality leaves and a bare-dimension family exercise the shared flat-key oracle on both matching and absent values; generator guards require both bare and typed contexts. The valid inline-map generator samples unique keys; a separate rejection grammar (`duplicate_inline_rejection_queries`) and `test_generated_duplicate_maps_are_refused` exercise duplicate keys at every pattern position and clause surface before map reduction. |
+| req-gridkin-property-fuzz-2 | Well-Typed, Binding, Null-Probing | Implemented | Generated queries are well-typed (never tripping type-strictness), sample literals from the seeded graph so filters bind, and deliberately produce both 2VL null-literal and 3VL null-field predicates. | The null boundary is where risk concentrates. Valid dimension equality leaves and a bare-dimension family exercise the shared flat-key oracle on both matching and absent values; generator guards require both bare and typed contexts. The valid inline-map generator samples unique keys; a separate rejection grammar (`duplicate_inline_rejection_queries`) and `test_generated_duplicate_maps_are_refused` exercise duplicate keys at every pattern position and clause surface before map reduction. The RETURN refusals (tap#1558, tap#1562, tap#1565) ride their own streams: `return_refusal_queries` (union row projections, ORDER BY / LIMIT over a union, non-projectable RETURN paths, the union graph control) is judged against the oracle on every committed graph, and `mixed_return_rejection_queries` with `test_generated_mixed_returns_are_refused` asserts the parse-time refusal on every shape. |
 | req-gridkin-property-fuzz-3 | Zero Shared Lowering | Implemented | The generator and oracle are authored from the spec/grammar and share no lowering with `executor.py`; the executor is exercised through the real `grift_import` seeding and `explain_gryphon_raw`. | The differential guarantee. |
 | req-gridkin-property-fuzz-4 | Honest Skips, No Fake Green | Implemented | An unmodeled shape is a loud skip (never asserted false-positive); a non-clean executor failure is reported as `crashed`; a per-case floor fails on vacuous coverage. | `LIMIT`-without-`ORDER BY` is never generated. |
 | req-gridkin-property-fuzz-5 | Bounded Committed Run | Implemented | The committed run is small (12×15) and env-tunable for a longer soak, so it does not balloon the gate. | Per-graph DB isolation, read-only query batches. |

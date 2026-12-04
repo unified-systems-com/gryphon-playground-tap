@@ -1,0 +1,193 @@
+{
+  "feature": "RETURN shapes the spec refuses — a whole variable in a row, a row projection or ordering over a union, a path outside the projection boundary — and the graph and row forms that are their remedies",
+  "background": {
+    "grift_fixture": "fixtures/sparse_dense.grift.json"
+  },
+  "scenarios": [
+    {
+      "name": "a whole variable beside a field path on a type scan is refused",
+      "tags": ["return", "mixed-return", "type-scan", "rejection", "regression"],
+      "covers": ["req-grid-traversal-lang-returns", "req-grid-traversal-lang-returns-7"],
+      "inspired_by": "opencypher TCK — clauses/return-skip-limit (a projection under LIMIT; tap#1562: the type scan dropped the bare item and answered the other column alone)",
+      "layer": "lite",
+      "query": "MATCH (a:grid_fixtures__node) RETURN a.name AS n, a LIMIT 2",
+      "expected_error": {
+        "type": "SearchExecutionError",
+        "message_contains": "RETURN mixes the whole variable 'a'"
+      },
+      "note": "The issue query from tap#1562: before the refusal it answered 2 rows of {n} and dropped `a`. The message names the variable; the remedy (`a.entity_id AS a_id`) is the positive control below."
+    },
+    {
+      "name": "a whole variable beside a field path on a union is refused",
+      "tags": ["return", "mixed-return", "union", "multi-match", "rejection", "regression"],
+      "covers": ["req-grid-traversal-lang-returns-7", "req-grid-traversal-lang-shape-12"],
+      "inspired_by": "opencypher TCK — clauses/union (a bare variable and a projection over two MATCH clauses; tap#1562: the bare clause emitted one empty row per entity)",
+      "layer": "lite",
+      "query": "MATCH (a:grid_fixtures__hub) MATCH (b:grid_fixtures__node) RETURN a, b.name AS bn",
+      "expected_error": {
+        "type": "SearchExecutionError",
+        "message_contains": "RETURN mixes the whole variable 'a'"
+      },
+      "note": "Both refusals apply; the mixed RETURN is refused first, at parse, so this pins returns-7 and not shape-12."
+    },
+    {
+      "name": "a path variable beside a field path is refused with the path remedy",
+      "tags": ["return", "mixed-return", "path-variable", "rejection"],
+      "covers": ["req-grid-traversal-lang-returns-7"],
+      "inspired_by": "opencypher TCK — clauses/match (a named path returned beside a projection)",
+      "layer": "lite",
+      "query": "MATCH p = (a:grid_fixtures__hub)-[:PG_LINKS__grid_fixtures]->(b:grid_fixtures__node) RETURN p, a.name AS an",
+      "expected_error": {
+        "type": "SearchExecutionError",
+        "message_contains": "'p' is a path variable"
+      },
+      "note": "A path binding is refused before dispatch, so neither `p.entity_id` nor `RETURN p` would run: the remedy for a path variable is to project a named node or edge, not its id."
+    },
+    {
+      "name": "a row projection over two type scans is refused (ragged rows)",
+      "tags": ["return", "union", "multi-match", "row-projection", "rejection", "regression"],
+      "covers": ["req-grid-traversal-lang-shape-12"],
+      "inspired_by": "opencypher TCK — clauses/union (each arm projecting its own column; tap#1565: the rows came back ragged)",
+      "layer": "lite",
+      "query": "MATCH (a:grid_fixtures__hub) MATCH (b:grid_fixtures__node) RETURN a.name AS hub_name, b.name AS node_name",
+      "expected_error": {
+        "type": "SearchExecutionError",
+        "message_contains": "exactly one top-level MATCH"
+      },
+      "note": "Before the refusal each clause projected only its own column: 1 row {hub_name} and 6 rows {node_name}. The phrase is the one the aggregate pin in nodeonly_agg also matches."
+    },
+    {
+      "name": "a row projection naming one clause of a union is refused (empty rows)",
+      "tags": ["return", "union", "multi-match", "row-projection", "rejection", "regression"],
+      "covers": ["req-grid-traversal-lang-shape-12"],
+      "inspired_by": "opencypher TCK — clauses/union (one arm projected, the other not; tap#1565: the unprojected clause emitted {} rows)",
+      "layer": "lite",
+      "query": "MATCH (a:grid_fixtures__hub) MATCH (b:grid_fixtures__node) RETURN b.name AS node_name",
+      "expected_error": {
+        "type": "SearchExecutionError",
+        "message_contains": "Run one query per MATCH clause, or RETURN only bare variables"
+      }
+    },
+    {
+      "name": "LIMIT over a union row projection is refused",
+      "tags": ["return", "union", "multi-match", "limit", "rejection", "regression"],
+      "covers": ["req-grid-traversal-lang-shape-12"],
+      "inspired_by": "opencypher TCK — clauses/return-skip-limit (LIMIT over a union; tap#1565: each clause applied the whole LIMIT itself)",
+      "layer": "lite",
+      "query": "MATCH (a:grid_fixtures__hub) MATCH (b:grid_fixtures__node) RETURN a.name AS hub_name, b.name AS node_name LIMIT 1",
+      "expected_error": {
+        "type": "SearchExecutionError",
+        "message_contains": "Run one query per MATCH clause to use ORDER BY / LIMIT"
+      },
+      "note": "LIMIT 1 over two clauses returned two rows before the refusal. The ORDER BY / LIMIT refusal runs before the row-projection one, so its own message leads."
+    },
+    {
+      "name": "ORDER BY over a union row projection is refused",
+      "tags": ["return", "union", "multi-match", "order-by", "rejection", "regression"],
+      "covers": ["req-grid-traversal-lang-shape-12"],
+      "inspired_by": "opencypher TCK — clauses/return-orderby (ORDER BY over a union; tap#1565: refused with a false 'not a RETURN output' message)",
+      "layer": "lite",
+      "query": "MATCH (a:grid_fixtures__hub) MATCH (b:grid_fixtures__node) RETURN a.name AS hub_name, b.name AS node_name ORDER BY node_name",
+      "expected_error": {
+        "type": "SearchExecutionError",
+        "message_contains": "Run one query per MATCH clause to use ORDER BY / LIMIT"
+      }
+    },
+    {
+      "name": "ORDER BY and LIMIT over a union graph envelope are refused",
+      "tags": ["return", "union", "multi-match", "order-by", "limit", "envelope", "rejection"],
+      "covers": ["req-grid-traversal-lang-shape-12", "req-grid-gryphon-order-by-envelope"],
+      "inspired_by": "opencypher TCK — clauses/return-orderby (ordering a union's graph; refused in every RETURN form)",
+      "layer": "lite",
+      "query": "MATCH (a:grid_fixtures__hub) MATCH (b:grid_fixtures__node) ORDER BY b.data.severity_score LIMIT 2",
+      "expected_error": {
+        "type": "SearchExecutionError",
+        "message_contains": "Run one query per MATCH clause to use ORDER BY / LIMIT"
+      },
+      "note": "The old envelope refusal advised writing a row projection for a union, which led straight to the ragged rows; the refusal now leads with one query per clause."
+    },
+    {
+      "name": "a row projection over three type scans is refused",
+      "tags": ["return", "union", "multi-match", "row-projection", "rejection"],
+      "covers": ["req-grid-traversal-lang-shape-12"],
+      "inspired_by": "opencypher TCK — clauses/union (three arms, one column each)",
+      "layer": "lite",
+      "query": "MATCH (a:grid_fixtures__hub) MATCH (b:grid_fixtures__node) MATCH (c:grid_fixtures__leaf) RETURN a.name AS a_name, b.name AS b_name, c.name AS c_name",
+      "expected_error": {
+        "type": "SearchExecutionError",
+        "message_contains": "exactly one top-level MATCH clause; this query has 3"
+      }
+    },
+    {
+      "name": "a row projection over the same type scanned twice is refused",
+      "tags": ["return", "union", "multi-match", "row-projection", "rejection"],
+      "covers": ["req-grid-traversal-lang-shape-12"],
+      "inspired_by": "opencypher TCK — clauses/union (the same label in both arms)",
+      "layer": "lite",
+      "query": "MATCH (a:grid_fixtures__node) MATCH (b:grid_fixtures__node) WHERE a.data.severity_score >= 20 RETURN a.name AS a_name, b.name AS b_name",
+      "expected_error": {
+        "type": "SearchExecutionError",
+        "message_contains": "exactly one top-level MATCH"
+      },
+      "note": "Two scans of one type share every column name, so the ragged rows were the hardest to spot here: each clause projected its own alias over the same entities."
+    },
+    {
+      "name": "a RETURN path that starts with a bracket key is refused",
+      "tags": ["return", "projection-boundary", "type-scan", "rejection", "regression"],
+      "covers": ["req-grid-traversal-exec-row-materialization-16"],
+      "inspired_by": "opencypher TCK — clauses/match (a projected property; tap#1558: a leading bracket step was skipped and the column dropped)",
+      "layer": "lite",
+      "query": "MATCH (a:grid_fixtures__node) RETURN a.entity_id AS a_id, a[\"name\"] AS n",
+      "expected_error": {
+        "type": "SearchExecutionError",
+        "message_contains": "RETURN field paths must start with a dot-step"
+      },
+      "note": "The plain type-scan tail used to skip an item whose first step was not a dot-step, answering only {a_id}. The bracket form is valid in WHERE; RETURN stays at the v1 boundary on every row shape."
+    },
+    {
+      "name": "a RETURN path walking into dimensions on a single hop is refused",
+      "tags": ["return", "projection-boundary", "single-hop", "dimensions", "rejection", "regression"],
+      "covers": ["req-grid-traversal-exec-row-materialization-16"],
+      "inspired_by": "opencypher TCK — clauses/match (a projected map key across a hop; tap#1558: the edge-chain tail accepted it)",
+      "layer": "lite",
+      "query": "MATCH (h:grid_fixtures__hub)-[:PG_LINKS__grid_fixtures]->(n:grid_fixtures__node) RETURN n.dimensions[\"tap.playground\"] AS playground",
+      "expected_error": {
+        "type": "SearchExecutionError",
+        "message_contains": "cannot be walked into"
+      }
+    },
+    {
+      "name": "a bare RETURN of every union variable is the union graph",
+      "tags": ["return", "union", "multi-match", "envelope", "control"],
+      "covers": ["req-grid-traversal-lang-shape-5", "req-grid-traversal-lang-shape-12"],
+      "inspired_by": "opencypher TCK — clauses/union (UNION of two label scans returned as a graph)",
+      "layer": "lite",
+      "query": "MATCH (a:grid_fixtures__hub) MATCH (b:grid_fixtures__node) RETURN a, b",
+      "expected_envelope": "expected/return_refusals__bare_union_graph.expected.json",
+      "expected_sql_snapshot": "expected/return_refusals__bare_union_graph.sql.txt",
+      "note": "The remedy every union refusal names. It must equal the RETURN-omitted union (union.gridkin.json, union__hub_and_node): the hub and the six nodes, no edges."
+    },
+    {
+      "name": "one MATCH per query takes ORDER BY and LIMIT",
+      "tags": ["return", "row-projection", "order-by", "limit", "control"],
+      "covers": ["req-grid-traversal-lang-shape-12", "req-grid-gryphon-limit"],
+      "inspired_by": "opencypher TCK — clauses/return-skip-limit (ORDER BY then LIMIT over one scan)",
+      "layer": "lite",
+      "query": "MATCH (b:grid_fixtures__node) RETURN b.name AS node_name, b.data.severity_score AS sev ORDER BY sev DESC LIMIT 2",
+      "expected_envelope": "expected/return_refusals__one_clause_order_limit.expected.json",
+      "expected_sql_snapshot": "expected/return_refusals__one_clause_order_limit.sql.txt",
+      "note": "The other remedy: run one query per MATCH clause. Rows are Neighbor Three (30) then Island Beta (25)."
+    },
+    {
+      "name": "the id of a whole variable is a row column",
+      "tags": ["return", "mixed-return", "row-projection", "control"],
+      "covers": ["req-grid-traversal-lang-returns-7"],
+      "inspired_by": "opencypher TCK — clauses/return-orderby (an id projected beside a property, ordered)",
+      "layer": "lite",
+      "query": "MATCH (a:grid_fixtures__node) WHERE a.data.kind = \"island\" RETURN a.entity_id AS a_id, a.name AS n ORDER BY n",
+      "expected_envelope": "expected/return_refusals__id_as_column.expected.json",
+      "expected_sql_snapshot": "expected/return_refusals__id_as_column.sql.txt",
+      "note": "The remedy the mixed-RETURN refusal names (`a.entity_id AS a_id`). ORDER BY makes the rows order-sensitive and the snapshot stable."
+    }
+  ]
+}
