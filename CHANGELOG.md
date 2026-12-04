@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.7.3](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.7.2...v0.7.3) (2026-12-04)
+
+
+### Features
+
+* **gridkin:** judge the RETURN refusals instead of skipping them ([cf9ba5b](https://github.com/unified-systems-com/gryphon-playground-tap/commit/cf9ba5b3e7828071466a6cbd257e560af8c42133))
+* **gridkin:** judge the RETURN refusals instead of skipping them ([cc0ac62](https://github.com/unified-systems-com/gryphon-playground-tap/commit/cc0ac6255454571ef2ea03eaa89f1789b4dc6217))
+
+
+### Bug Fixes
+
+* **ci:** pin the fuzz campaign and nightly to tap main 4c715006 ([5ee638f](https://github.com/unified-systems-com/gryphon-playground-tap/commit/5ee638f7729ecfa6cdaec0e56ddc64acf60bf347))
+* **ci:** pin the fuzz campaign and nightly to tap main 4c715006 ([9932d64](https://github.com/unified-systems-com/gryphon-playground-tap/commit/9932d64bdb4eaca7d47ad18f71714a16e360a031))
+* **gridkin:** address Codacy on the refusal lanes ([303c11f](https://github.com/unified-systems-com/gryphon-playground-tap/commit/303c11f4868d07e9729e2bcaf51501db6dc38b77))
+
 ## [0.7.2](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.7.1...v0.7.2) (2026-12-03)
 
 
