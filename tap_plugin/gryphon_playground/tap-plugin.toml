@@ -23,7 +23,7 @@ depends_on = [
 # tap/tests/test_boot_records.py guard fails closed on digest drift or a manifest<->files
 # mismatch. gryphon ships no `default` record: a bare pointer fails closed naming these
 # (req-boot-bootstrap-default-record-2).
-requires_tap = ">=0.6.0"  # the 0.6.0 reset (COMPAT_FLOOR): the corpus documents state spine 2 / batch 2, the floor core reads, and grid_fixtures resets to tap_grid 0001_baseline (raised from 0.4.9 on 2026-11-28)
+requires_tap = ">=0.7.0"  # the 0.6.0 reset (COMPAT_FLOOR): the corpus documents state spine 2 / batch 2, the floor core reads, and grid_fixtures resets to tap_grid 0001_baseline (raised from 0.4.9 on 2026-11-28)
 
 # Dimension nodes for the keys the corpus stamps that no other plugin declares (zone).
 # Dimensions are declared, never minted (aws-build Q48a); tap.playground is grid_fixtures'.
@@ -33,7 +33,7 @@ dimension = "grift/dimension.grift.json"
 [[boot.records]]
 name = "ci"
 description = "RESERVED NAME (req-boot-bootstrap-ci-record): the stack this plugin's own tests run in — depends_on closure + self, offline, credential-free. The consumer flips self to editable."
-sha256 = "9b0f0dfeae291e5946df686ff895e81d49185987c37433b1afb5e73413ad76d5"
+sha256 = "64f15a8db5b099651ae94d52250952aff522ca25f1a40a0d9f420bf891006489"
 
 [[boot.records]]
 name = "playground"
