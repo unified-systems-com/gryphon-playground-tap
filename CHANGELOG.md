@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.4](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.7.3...v0.7.4) (2026-12-08)
+
+
+### Bug Fixes
+
+* raise the tap floor to v0.7.1 and grid_fixtures to v0.4.3 (tap[#1760](https://github.com/unified-systems-com/gryphon-playground-tap/issues/1760)) ([7003f67](https://github.com/unified-systems-com/gryphon-playground-tap/commit/7003f67f5533c63d0d7e2219baeba3fcc7b39cf1))
+* raise the tap floor to v0.7.1 and grid_fixtures to v0.4.3 (tap[#1760](https://github.com/unified-systems-com/gryphon-playground-tap/issues/1760)) ([3422c16](https://github.com/unified-systems-com/gryphon-playground-tap/commit/3422c1602c4bdea9b790dabc998fc68e5c6ff961))
+
 ## [0.7.3](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.7.2...v0.7.3) (2026-12-04)
 
 
