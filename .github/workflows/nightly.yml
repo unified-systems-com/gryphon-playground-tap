@@ -30,7 +30,7 @@ permissions:
   contents: read
 jobs:
   nightly:
-    uses: unified-systems-com/tap/.github/workflows/plugin-nightly.yml@4c715006f3a71a2442d68705e689978eed1760d7  # tap main 4c715006, as ci.yml
+    uses: unified-systems-com/tap/.github/workflows/plugin-nightly.yml@9556e3670b1bc90351bae0b89fd4bb5f6fc2e831  # tap v0.7.1 (9556e367), as ci.yml
     # REQUIRED on this job. GitHub checks every job of a called workflow — and of the workflows IT
     # calls — against this grant BEFORE starting anything, so a scope missing here fails the whole
     # run at startup with zero jobs and no log. `security-events: write` is plugin-ci's SARIF
