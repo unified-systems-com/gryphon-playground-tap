@@ -89,7 +89,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: unified-systems-com/tap/.github/workflows/plugin-ci.yml@4c715006f3a71a2442d68705e689978eed1760d7  # tap main 4c715006, as ci.yml
+    uses: unified-systems-com/tap/.github/workflows/plugin-ci.yml@9556e3670b1bc90351bae0b89fd4bb5f6fc2e831  # tap v0.7.1 (9556e367), as ci.yml
     with:
       plugin_slug: gryphon_playground
       harness_ref: ${{ inputs.harness_ref || 'main' }}

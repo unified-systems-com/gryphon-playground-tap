@@ -40,11 +40,11 @@ jobs:
     # Pinned by commit SHA, not by a name: `@main` lets whoever moves tap's default branch
     # decide which validation logic runs here, so a green run would not attest to the logic
     # this repo reviewed (tap#376's done-test; validate_plugin --repo enforces it). This SHA
-    # is tap main at 4c715006, the pin the rest of the fleet carries. It moved off v0.6.0
-    # (9006ac12) because harness_ref below is `main`, and tap main's CI stack now pulls the
-    # db image by verified digest (tap#1440), which the v0.6.0 logic never did ("No such
-    # image: tap-db:ci"). plugin-ci still runs `makemigrations --check` over the app labels.
-    uses: unified-systems-com/tap/.github/workflows/plugin-ci.yml@4c715006f3a71a2442d68705e689978eed1760d7
+    # is tap v0.7.1 (9556e367), the release requires_tap names (the boot-record identity
+    # block, tap#1759; fleet floor tap#1760). It already pulls the db image by verified digest
+    # (tap#1440), which harness_ref `main` below needs. plugin-ci still runs
+    # `makemigrations --check` over the app labels. Move it on purpose.
+    uses: unified-systems-com/tap/.github/workflows/plugin-ci.yml@9556e3670b1bc90351bae0b89fd4bb5f6fc2e831
     with:
       plugin_slug: gryphon_playground
       # Pinned deliberately. `main` means "whatever core is today", which turns an
