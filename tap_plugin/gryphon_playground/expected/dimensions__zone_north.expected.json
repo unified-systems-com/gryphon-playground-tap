@@ -26,7 +26,11 @@
           "is_open": "019e4dbd-db9c-7713-b0fd-22b3000ac192",
           "description": "019e4dbd-db9c-7713-b0fd-22b3000ac192",
           "observed_at": "019e4dbd-db9c-7713-b0fd-22b3000ac192",
-          "severity_score": "019e4dbd-db9c-7713-b0fd-22b3000ac192"
+          "severity_score": "019e4dbd-db9c-7713-b0fd-22b3000ac192",
+          "spine_dimensions": {
+            "01a1d150-0000-7000-8000-000000000001": "019e4dbd-db9c-7713-b0fd-22b3000ac192",
+            "01a1d37f-27ca-73b0-a4c3-77493aee2e19": "019e4dbd-db9c-7713-b0fd-22b3000ac192"
+          }
         }
       }
     },
@@ -56,7 +60,11 @@
           "is_open": "019e4dbd-db9c-7713-b0fd-22b3000ac192",
           "description": "019e4dbd-db9c-7713-b0fd-22b3000ac192",
           "observed_at": "019e4dbd-db9c-7713-b0fd-22b3000ac192",
-          "severity_score": "019e4dbd-db9c-7713-b0fd-22b3000ac192"
+          "severity_score": "019e4dbd-db9c-7713-b0fd-22b3000ac192",
+          "spine_dimensions": {
+            "01a1d150-0000-7000-8000-000000000001": "019e4dbd-db9c-7713-b0fd-22b3000ac192",
+            "01a1d37f-27ca-73b0-a4c3-77493aee2e19": "019e4dbd-db9c-7713-b0fd-22b3000ac192"
+          }
         }
       }
     }

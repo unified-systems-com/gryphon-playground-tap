@@ -27,7 +27,10 @@
           "is_open": "019e4b02-f37b-72df-a3e5-baf80bb43b28",
           "description": "019e4b02-f37b-72df-a3e5-baf80bb43b28",
           "observed_at": "019e4b02-f37b-72df-a3e5-baf80bb43b28",
-          "severity_score": "019e4b02-f37b-72df-a3e5-baf80bb43b28"
+          "severity_score": "019e4b02-f37b-72df-a3e5-baf80bb43b28",
+          "spine_dimensions": {
+            "01a1d150-0000-7000-8000-000000000001": "019e4b02-f37b-72df-a3e5-baf80bb43b28"
+          }
         }
       }
     },
@@ -56,7 +59,10 @@
           "is_open": "019e4b02-f37b-72df-a3e5-baf80bb43b28",
           "description": "019e4b02-f37b-72df-a3e5-baf80bb43b28",
           "observed_at": "019e4b02-f37b-72df-a3e5-baf80bb43b28",
-          "severity_score": "019e4b02-f37b-72df-a3e5-baf80bb43b28"
+          "severity_score": "019e4b02-f37b-72df-a3e5-baf80bb43b28",
+          "spine_dimensions": {
+            "01a1d150-0000-7000-8000-000000000001": "019e4b02-f37b-72df-a3e5-baf80bb43b28"
+          }
         }
       }
     }
