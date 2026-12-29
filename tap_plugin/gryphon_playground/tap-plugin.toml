@@ -33,14 +33,14 @@ dimension = "grift/dimension.grift.json"
 [[boot.records]]
 name = "ci"
 description = "RESERVED NAME (req-boot-bootstrap-ci-record): the stack this plugin's own tests run in — depends_on closure + self, offline, credential-free. The consumer flips self to editable."
-sha256 = "55ef3da247b9a019a08b01c87fb34b750620bfd6a4d0f2ce4950165d8d714e78"
+sha256 = "12475592bc845d0660dba25f21e68420c88e6a5bbdfd38065798288a1d098447"
 
 [[boot.records]]
 name = "playground"
 description = "Muck around: grid_fixtures vocab + Gridkin corpus, no workers, empty grid."
-sha256 = "fd87019f87e4af132d887ae95c4ffe48cb642b2dc69c2162c8096b1f53431b61"
+sha256 = "e3deef0d36f92ab68554c8c154d7eda2ea35e4776d4881041f13e26ccd024fc9"
 
 [[boot.records]]
 name = "soak"
 description = "Fuzz-campaign flavor: same install as playground; reserved for the differential-fuzz soak (driven by scripts/gryphon-fuzz-campaign today)."
-sha256 = "3ca67662d3ffc40567ac816c8d98db0ff45971f2b0c93ad9a2bbd8f45e43ed92"
+sha256 = "82d6c7b773331846ec543255559c09862de70c8396015ea63596ff43aab01bff"
