@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.5](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.7.4...v0.7.5) (2026-12-29)
+
+
+### Bug Fixes
+
+* **gridkin:** regenerate the envelope oracles for per-key flip_map ([04f21c7](https://github.com/unified-systems-com/gryphon-playground-tap/commit/04f21c72c28466b3f7957b4b5c2a25066e8fe1b5))
+* **gridkin:** regenerate the envelope oracles for per-key flip_map ([3bdae89](https://github.com/unified-systems-com/gryphon-playground-tap/commit/3bdae896e4da4e7788b15d6d348ac2803aa48d3b))
+
 ## [0.7.4](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.7.3...v0.7.4) (2026-12-08)
 
 
