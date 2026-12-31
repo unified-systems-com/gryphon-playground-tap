@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.7.5...v0.8.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* requires tap >=0.10.0-rc.1 and grid_fixtures >=0.5.0.
+
+### Bug Fixes
+
+* run on tap 0.10 ([d6df2c9](https://github.com/unified-systems-com/gryphon-playground-tap/commit/d6df2c999afd83f1aad0cf73194c10a81d9dd83a))
+* the playground and soak records name grid_fixtures by commit beside its tag ([c917fa5](https://github.com/unified-systems-com/gryphon-playground-tap/commit/c917fa5c432807340af17c20112e16088478008b))
+
 ## [0.7.5](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.7.4...v0.7.5) (2026-12-29)
 
 
