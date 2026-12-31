@@ -15,7 +15,8 @@
         "source": {
           "type": "git",
           "url": "https://github.com/unified-systems-com/grid-fixtures-tap",
-          "rev": "v0.5.0"
+          "rev": "v0.5.0",
+          "commit": "577c8ca3520f7ed33f9f5d0a1f1a94c6bc3dd97a"
         }
       },
       {
