@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.1](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.8.0...v0.8.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* require tap 0.10.0 ([1c3776e](https://github.com/unified-systems-com/gryphon-playground-tap/commit/1c3776efa027be8e7a8d387d3a87371eb48da943))
+* require tap 0.10.0 ([054647b](https://github.com/unified-systems-com/gryphon-playground-tap/commit/054647b3db81730f297120aa5efb142b2d2268ac))
+
 ## [0.8.0](https://github.com/unified-systems-com/gryphon-playground-tap/compare/v0.7.5...v0.8.0) (2026-12-31)
 
 
