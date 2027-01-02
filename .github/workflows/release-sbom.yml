@@ -26,8 +26,8 @@ jobs:
       attestations: write
     # Pinned by commit SHA for the same reason as ci.yml, and more so: this workflow decides
     # what is put in the SBOM and what gets attested, so an unpinned call signs whatever the
-    # default branch says today. SHA = tap v0.10.0-rc.1 (2ec96262): from this pin the release refuses a
+    # default branch says today. SHA = tap v0.10.0 (b1599052): from this pin the release refuses a
     # requires_tap floor below core's COMPAT_FLOOR (req-tap-plugin-extdev-compat-floor-4).
-    uses: unified-systems-com/tap/.github/workflows/plugin-release-sbom.yml@2ec962621b5826807c46a040c4c0dda9374ae2cc # v0.10.0-rc.1
+    uses: unified-systems-com/tap/.github/workflows/plugin-release-sbom.yml@b15990524e3b4fd4191ae5fe238a7c6e19e884dd # v0.10.0
     with:
       plugin_slug: gryphon_playground
